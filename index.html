@@ -57,12 +57,12 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
 .flash{animation:flash 2.6s infinite}
 @keyframes flash{0%,88%,94%,100%{opacity:1}90%,92%{opacity:.25}}
 .titleRow{display:flex;align-items:center;gap:12px}
-.fogCardIcon{flex:0 0 auto;width:52px;height:50px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 38%,rgba(255,255,255,.34),rgba(176,212,240,.16) 62%,rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.28);border-radius:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
-.fogCardIcon svg{width:46px;height:44px;display:block}
-.fogHead{text-align:center;padding:2px 0 4px}
-.fogHeroIcon{width:112px;height:104px;margin:0 auto 2px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 36%,rgba(255,255,255,.38),rgba(176,212,240,.18) 60%,rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.30);border-radius:30px;box-shadow:0 8px 22px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.4)}
-.fogHeroIcon svg{width:98px;height:94px;display:block}
-.fogHead h2{margin:0;font-size:21px;line-height:2}
+.fogCardIcon,.secCardIcon{flex:0 0 auto;width:52px;height:50px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 38%,rgba(255,255,255,.34),rgba(176,212,240,.16) 62%,rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.28);border-radius:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.fogCardIcon svg,.secCardIcon svg{width:46px;height:44px;display:block}
+.fogHead,.secHead{text-align:center;padding:2px 0 4px}
+.fogHeroIcon,.secHeroIcon{width:112px;height:104px;margin:0 auto 2px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 36%,rgba(255,255,255,.38),rgba(176,212,240,.18) 60%,rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.30);border-radius:30px;box-shadow:0 8px 22px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.4)}
+.fogHeroIcon svg,.secHeroIcon svg{width:98px;height:94px;display:block}
+.fogHead h2,.secHead h2{margin:0;font-size:21px;line-height:2}
 .fogMiniIcon{width:38px;height:36px;vertical-align:middle;margin-inline-end:6px}
 </style>
 </head>
@@ -89,6 +89,46 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
         <path d="M34 162h96" stroke="#bcd6ea" stroke-width="9" opacity=".78"/>
       </g>
     </symbol>
+    <radialGradient id="clockFaceGrad" cx="42%" cy="36%">
+      <stop offset="0%" stop-color="#ffffff"/><stop offset="70%" stop-color="#e3f2fd"/><stop offset="100%" stop-color="#bbdefb"/>
+    </radialGradient>
+    <mask id="moonMask">
+      <circle cx="40" cy="40" r="25" fill="#ffffff"/>
+      <circle cx="55" cy="31" r="21" fill="#000000"/>
+    </mask>
+    <symbol id="clockIcon" viewBox="0 0 190 180">
+      <circle cx="40" cy="40" r="25" fill="#ffe082" mask="url(#moonMask)"/>
+      <g stroke="#ffb300" stroke-width="6" stroke-linecap="round">
+        <path d="M150 6v8"/><path d="M176 20l-6 6"/><path d="M182 46h-8"/><path d="M124 20l6 6"/>
+      </g>
+      <circle cx="150" cy="42" r="19" fill="url(#fogSunGrad)"/>
+      <circle cx="95" cy="100" r="63" fill="url(#clockFaceGrad)" stroke="#ffb300" stroke-width="10"/>
+      <g stroke="#1565c0" stroke-width="7" stroke-linecap="round">
+        <path d="M95 47v11"/><path d="M95 142v11"/><path d="M42 100h11"/><path d="M137 100h11"/>
+      </g>
+      <g fill="#42a5f5">
+        <circle cx="132" cy="63" r="4"/><circle cx="132" cy="137" r="4"/>
+        <circle cx="58" cy="137" r="4"/><circle cx="58" cy="63" r="4"/>
+      </g>
+      <path d="M95 100L71 79" stroke="#0d47a1" stroke-width="11" stroke-linecap="round"/>
+      <path d="M95 100L124 72" stroke="#ef6c00" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="95" cy="100" r="8" fill="#ff7a00" stroke="#ffffff" stroke-width="3"/>
+      <text x="95" y="136" text-anchor="middle" font-family="sans-serif" font-size="21" font-weight="800" fill="#1565c0">24</text>
+    </symbol>
+    <symbol id="systemIcon" viewBox="0 0 190 180">
+      <path d="M30 58a76 60 0 0 1 112-32" fill="none" stroke="#ffb300" stroke-width="10" stroke-linecap="round"/>
+      <polygon points="142,8 154,36 126,30" fill="#ffb300"/>
+      <g fill="url(#fogCloudGrad)">
+        <ellipse cx="60" cy="98" rx="40" ry="27"/>
+        <ellipse cx="100" cy="82" rx="47" ry="35"/>
+        <ellipse cx="132" cy="100" rx="38" ry="26"/>
+        <rect x="32" y="93" width="128" height="32" rx="16"/>
+      </g>
+      <g fill="none" stroke-linecap="round" stroke-width="9">
+        <path d="M18 142h70a14 14 0 1 0-14-14" stroke="#ffffff"/>
+        <path d="M50 164h88a12 12 0 1 1-12 12" stroke="#b3e5fc"/>
+      </g>
+    </symbol>
   </defs>
 </svg>
 <div id="app">
@@ -101,10 +141,10 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
 
   <div id="viewMain">
     <button class="topCard" onclick="openView('h24')">
-      <div class="t">ايندڙ 24 ڪلاڪن جي اپڊيٽ</div>
+      <div class="titleRow"><span class="secCardIcon"><svg aria-hidden="true"><use href="#clockIcon"></use></svg></span><span class="t">ايندڙ 24 ڪلاڪن جي اپڊيٽ</span></div>
     </button>
     <button class="topCard" onclick="openView('system')">
-      <div class="t">ايندڙ سسٽم جي اپڊيٽ</div>
+      <div class="titleRow"><span class="secCardIcon"><svg aria-hidden="true"><use href="#systemIcon"></use></svg></span><span class="t">ايندڙ سسٽم جي اپڊيٽ</span></div>
     </button>
     <button class="topCard" onclick="openView('fog')">
       <div class="titleRow"><span class="fogCardIcon"><svg aria-hidden="true"><use href="#fogIcon"></use></svg></span><span class="t">ڌنڌ جي اپڊيٽ</span></div>
@@ -136,11 +176,11 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
   </div>
 
   <div id="viewH24" class="hidden">
-    <div class="card post"><h2>ايندڙ 24 ڪلاڪن جي اپڊيٽ</h2><div id="h24Post"><p>تازو ٿي رهيو آهي…</p></div></div>
+    <div class="card post"><div class="secHead"><div class="secHeroIcon"><svg role="img" aria-label="24 ڪلاڪ"><use href="#clockIcon"></use></svg></div><h2>ايندڙ 24 ڪلاڪن جي اپڊيٽ</h2></div><div id="h24Post"><p>تازو ٿي رهيو آهي…</p></div></div>
   </div>
 
   <div id="viewSystem" class="hidden">
-    <div class="card post"><h2>ايندڙ سسٽم جي اپڊيٽ</h2><div id="sysPost"><p>تازو ٿي رهيو آهي…</p></div></div>
+    <div class="card post"><div class="secHead"><div class="secHeroIcon"><svg role="img" aria-label="سسٽم"><use href="#systemIcon"></use></svg></div><h2>ايندڙ سسٽم جي اپڊيٽ</h2></div><div id="sysPost"><p>تازو ٿي رهيو آهي…</p></div></div>
   </div>
 
   <div id="viewFog" class="hidden">
