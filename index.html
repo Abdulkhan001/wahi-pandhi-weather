@@ -19,6 +19,10 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
 #alertBanner:active{opacity:.85}
 #alertBanner.warn{background:#ef6c00}
 .topCard{display:block;width:100%;text-align:right;font-family:inherit;color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.32);border-radius:18px;padding:8px 16px 12px;margin:0 0 12px;cursor:pointer}
+.satWrap{position:relative;width:100%;aspect-ratio:1;border-radius:14px;overflow:hidden;background:#000}
+.satWrap img{position:absolute;width:33.334%;height:33.334%}
+.satMark{position:absolute;left:65.9%;top:36%;transform:translate(-50%,-100%);color:#ffeb3b;font-size:26px;text-shadow:0 0 4px #000;z-index:2}
+.satLbl{position:absolute;left:65.9%;top:36%;transform:translate(-50%,6px);color:#ffeb3b;font-size:13px;font-weight:700;text-shadow:0 0 4px #000;z-index:2;white-space:nowrap}
 .topCard:active{background:rgba(255,255,255,.28)}
 .topCard .t{font-size:18px;font-weight:700;line-height:2}
 .topCard .more{font-size:13px;color:#ffe082;line-height:1.9}
@@ -80,6 +84,10 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
       <div class="t">ڌنڌ جي اپڊيٽ</div>
       <div class="more">دٻايو ‹</div>
     </button>
+    <button class="topCard" onclick="openView('sat')">
+      <div class="t">سيٽلائيٽ تصوير</div>
+      <div class="more">دٻايو ‹</div>
+    </button>
 
     <div class="hero" id="hero">
       <div class="scene" id="scene"></div>
@@ -122,6 +130,11 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
     <div class="card post"><h2>ڌنڌ جي اپڊيٽ</h2><div id="fogPost"><p>تازو ٿي رهيو آهي…</p></div></div>
   </div>
 
+  <div id="viewSat" class="hidden">
+    <button class="backBtn" onclick="goBack()">› واپس</button>
+    <div class="card post"><h2>سيٽلائيٽ تصوير</h2><div id="satPost"><p>تصوير اچي رهي آهي…</p></div></div>
+  </div>
+
   <div id="viewTafseel" class="hidden detail">
     <div class="card"><h2>اڄ</h2><div id="todayDetail"></div></div>
     <div class="card hidden" id="fogCard"><h2>ڌنڌ</h2><div id="fogDetail"></div></div>
@@ -151,6 +164,8 @@ function showView(v){
   $("viewH24").classList.toggle("hidden",v!=="h24");
   $("viewSystem").classList.toggle("hidden",v!=="system");
   $("viewFog").classList.toggle("hidden",v!=="fog");
+  $("viewSat").classList.toggle("hidden",v!=="sat");
+  if(v==="sat")loadSat();
   $("viewTafseel").classList.toggle("hidden",v!=="tafseel");
   $("btnMausam").classList.toggle("active",v!=="tafseel");
   $("btnTafseel").classList.toggle("active",v==="tafseel");
@@ -714,6 +729,48 @@ function loadData(manual){
   });
 }
 loadData(false);
+
+/* Satellite (user 26 Dec 17:33): NASA GIBS Himawari AHI Band13 IR,
+   free, no key, CORS *, 10-min cadence, ~30min lag. Tiles z6 3x3
+   around Wahi Pandhi, marker at 65.9%/36%. Analysis sentence only
+   from model cloud data + image time; no invented fog-sheet claim. */
+var satLoaded=false;
+function satUrl(ts,x,y){return "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Himawari_AHI_Band13_Clean_Infrared/default/"+ts+"/GoogleMapsCompatible_Level6/6/"+y+"/"+x+".png"}
+function loadSat(){
+  if(satLoaded)return;
+  var tries=[20,30,40,50,60,90,120],i=0;
+  function attempt(){
+    if(i>=tries.length){$("satPost").innerHTML="<p>هاڻي سيٽلائيٽ تصوير نه ملي رهي آهي، انٽرنيٽ چيڪ ڪري ٿوري دير کان پوءِ ٻيهر ڏسو۔</p>";return}
+    var d=new Date(Date.now()-tries[i]*60000); i++;
+    d.setUTCSeconds(0,0); d.setUTCMinutes(Math.floor(d.getUTCMinutes()/10)*10+3);
+    var ts=d.toISOString().replace(/\.\d+Z$/,"Z");
+    var img=new Image();
+    img.onload=function(){
+      satLoaded=true;
+      var pk=new Date(d.getTime()+5*3600000);
+      var hh=pk.getUTCHours(),mm=("0"+pk.getUTCMinutes()).slice(-2);
+      var part=hh<5?"رات":hh<12?"صبح":hh<17?"منجهند":"شام";
+      var h12=hh%12||12;
+      var html='<div class="satWrap">';
+      for(var gy=26;gy<=28;gy++)for(var gx=42;gx<=44;gx++)
+        html+='<img src="'+satUrl(ts,gx,gy)+'" style="left:'+((gx-42)*33.334)+'%;top:'+((gy-26)*33.334)+'%">';
+      html+='<div class="satMark">▼</div><div class="satLbl">واهي پانڌي</div></div>';
+      html+="<p>هي تصوير اڄ "+part+" "+h12+":"+mm+" وڳي جي آهي، هر 10 منٽن ۾ نئين تصوير ايندي آهي۔ اڇا حصا ڪڪر آهن، ڪارا حصا صاف آسمان آهي۔</p>";
+      var cc=null;
+      try{cc=DATA&&DATA.current?avg(MODELS.map(function(m){return DATA.current["cloud_cover_"+m]})):null}catch(e){}
+      if(cc!=null){
+        if(cc<20)html+="<p>واهي پانڌي مٿان آسمان گهڻو ڪري صاف آهي، وڏا ڪڪر نظر نٿا اچن۔</p>";
+        else if(cc<60)html+="<p>واهي پانڌي مٿان ڪجهه ڪڪر آهن۔</p>";
+        else html+="<p>واهي پانڌي مٿان گهڻا ڪڪر آهن۔</p>";
+      }
+      html+="<p>ڌنڌ ۽ مينهن جي پڪي خبر ڌنڌ ۽ سسٽم وارن حصن ۾ ڏسو، اها خبر ماڊل جي نمي ۽ هوا ڏسي ڏني وڃي ٿي۔</p>";
+      $("satPost").innerHTML=html;
+    };
+    img.onerror=attempt;
+    img.src=satUrl(ts,43,27);
+  }
+  attempt();
+}
 </script>
 </body>
 </html>
