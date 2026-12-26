@@ -293,44 +293,32 @@ function nightNameD(d){return nightName(d)+"، "+dateStrIdx(d)}
 function nightDate(d){return dateStrIdx(d)+" رات"}
 function dayLabelD(d){return dayLabel(d)+"، "+dateStrIdx(d)}
 function coldWavePost(){
-  var mins=[],maxs=[],d,t;
-  for(d=0;d<10;d++){
-    mins.push(med(mvals("daily","temperature_2m_min",d)));
-    maxs.push(med(mvals("daily","temperature_2m_max",d)));
-  }
+  /* Permanent format (user 26 Dec 15:41): place+wave+entry+till,
+     coldest night, every night minimum, end line. Nothing else. */
+  var mins=[],d,t;
+  for(d=0;d<10;d++)mins.push(med(mvals("daily","temperature_2m_min",d)));
   var lowDay=-1,lowMin=99;
   for(d=0;d<7;d++){t=mins[d];if(t!=null&&t<lowMin){lowMin=t;lowDay=d}}
   if(lowDay<0||lowMin>=10)return null;
   var start=lowDay,end=lowDay;
   while(start>0&&mins[start-1]!=null&&mins[start-1]<10)start--;
   while(end<9&&mins[end+1]!=null&&mins[end+1]<10)end++;
-  var shadeedDay=-1;
-  for(d=start;d<=end;d++){if(mins[d]!=null&&mins[d]<5){shadeedDay=d;break}}
+  var waveName=lowMin<=5?"سخت سردي جي لهر":"گهڻي سردي جي لهر";
   var lines=[];
-  var entry="<p>سردي جي لهر "+nightNameD(start)+" کان داخل ٿيندي.";
-  if(shadeedDay>start)entry+=" "+nightNameD(shadeedDay)+" کان سخت ٿيندي.";
-  else if(shadeedDay===start&&lowMin<5)entry+=" ايندي ئي سخت ٿيندي.";
-  entry+="</p>";
-  lines.push(entry);
-  var level=lowMin<=3?" ريڊ الرٽ.":lowMin<5?" سخت سردي.":" گهڻي سردي.";
-  lines.push("<p>"+nightNameD(lowDay)+" گرمي پد "+r0(lowMin)+" درجن تائين ڪري سگهي ٿو."+level+"</p>");
+  lines.push("<p>واهي پانڌي ۾ "+waveName+" "+nightName(start)+" يعني "+dateStrIdx(start)+" کان داخل ٿيندي جيڪا "+dateStrIdx(end)+" تائين رهندي.</p>");
+  var level=lowMin<=3?"ريڊ الرٽ رهندو":lowMin<=5?"سخت سردي رهندي":"گهڻي سردي رهندي";
+  lines.push("<p>"+nightName(lowDay)+" "+dateStrIdx(lowDay)+" گرمي پد گهٽ ۾ گهٽ "+r0(lowMin)+" درجن تائين ڪري سگهي ٿو ۽ "+level+".</p>");
   var nights=[];
-  for(d=start;d<=end;d++)nights.push(nightDate(d)+" "+r0(mins[d])+" درجا");
-  lines.push("<p>"+nights.join("، ")+" رهندو.</p>");
-  var dayMax=null, dayFrom=shadeedDay>=0?shadeedDay:start;
-  for(d=dayFrom;d<=end;d++){if(maxs[d]!=null&&(dayMax==null||maxs[d]>dayMax))dayMax=maxs[d]}
-  if(dayMax!=null){
-    if(dayMax<=20)lines.push("<p>ڏينهن به ٿڌو رهندو، وڌ ۾ وڌ "+r0(dayMax)+" درجا.</p>");
-    else lines.push("<p>سج سان ڏينهن ۾ ڪجهه نرمي رهندي، وڌ ۾ وڌ "+r0(dayMax)+" درجا.</p>");
+  for(d=start;d<=end;d++){
+    nights.push(dateStrIdx(d)+(d===start?" رات جو":"")+" گهٽ ۾ گهٽ درجا حرارت "+r0(mins[d])+" درجا");
   }
+  var nightsText=nights.length>1?nights.slice(0,-1).join("، ")+" ۽ "+nights[nights.length-1]:nights[0];
+  lines.push("<p>"+nightsText+" رهندو.</p>");
   if(end<9&&mins[end+1]!=null){
-    lines.push("<p>"+nightDate(end)+" تائين رهندي، "+dateStrIdx(end+1)+" کان درجو "+r0(mins[end+1])+" تائين وڌي ويندو ۽ لهر ختم ٿي ويندي.</p>");
+    lines.push("<p>سردي جي لهر واهي پانڌي ۾ "+dateStrIdx(end)+" تائين رهندي ۽ "+dateStrIdx(end+1)+" کان سردي جي لهر ۾ گهٽتائي ايندي ۽ درجا حرارت "+r0(mins[end+1])+" درجن تائين وڌي ويندو.</p>");
   }else{
-    lines.push("<p>"+nightDate(end)+" تائين رهندي، ان کان پوءِ جو حال اڃا صاف ناهي.</p>");
+    lines.push("<p>سردي جي لهر واهي پانڌي ۾ "+dateStrIdx(end)+" تائين رهندي، ان کان پوءِ جو حال اڃا صاف ناهي.</p>");
   }
-  if(lowMin<=3)lines.push("<p>گرم ڪپڙا پايو، فصل ۽ جانور سنڀاليو.</p>");
-  else if(lowMin<5)lines.push("<p>گرم ڪپڙا پايو، جانورن جو خيال رکو.</p>");
-  else lines.push("<p>رات جو گرم ڪپڙا پايو.</p>");
   return{html:lines.join(""),headline:"سردي جي لهر: "+nightNameD(lowDay)+" "+r0(lowMin)+" درجا.",start:start,end:end,lowDay:lowDay,lowMin:lowMin};
 }
 function rainSystemPost(a){
@@ -352,19 +340,16 @@ function rainSystemPost(a){
   var month=new Date().getMonth()+1;
   var sysName=(month>=6&&month<=9)?"مون سون سسٽم":"اولهه وارو سسٽم";
   var lines=[];
-  lines.push("<p>"+sysName+" "+dayLabelD(start)+" کان داخل ٿيندو.</p>");
+  lines.push("<p>واهي پانڌي ۾ "+sysName+" "+dayLabel(start)+" يعني "+dateStrIdx(start)+" کان داخل ٿيندو جيڪو "+dateStrIdx(end)+" تائين رهندو.</p>");
   if(wet){
-    lines.push("<p>مينهن جو سڀ کان وڌيڪ امڪان "+dayLabelD(peakDay)+" تي آهي، "+r0(peak)+" سيڪڙو. گوڙ وڄ به ممڪن آهي.</p>");
+    lines.push("<p>مينهن جو سڀ کان وڌيڪ امڪان "+dayLabelD(peakDay)+" تي آهي، "+r0(peak)+" سيڪڙو ۽ گوڙ وڄ به ممڪن آهي.</p>");
   }else{
-    lines.push("<p>ڪڪر ۽ هوا ايندي، پر هوا سڪي آهي، تنهن ڪري مينهن جي اميد گهٽ آهي. سسٽم سڪو گذرندو.</p>");
+    lines.push("<p>ڪڪر ۽ هوا ايندي، پر هوا سڪي آهي، تنهن ڪري مينهن جي اميد گهٽ آهي ۽ سسٽم سڪو گذرندو.</p>");
   }
-  var tmin=med(mvals("daily","temperature_2m_min",peakDay));
-  var tmax=med(mvals("daily","temperature_2m_max",peakDay));
-  if(tmin!=null&&tmax!=null)lines.push("<p>ان ڏينهن گهٽ "+r0(tmin)+" درجا، وڌيڪ "+r0(tmax)+" درجا رهندو.</p>");
   if(end<9){
-    lines.push("<p>"+dayLabelD(end)+" تائين رهندو، "+dayLabelD(end+1)+" کان سسٽم نڪري ويندو ۽ موسم صاف ٿي ويندو.</p>");
+    lines.push("<p>سسٽم واهي پانڌي ۾ "+dateStrIdx(end)+" تائين رهندو ۽ "+dateStrIdx(end+1)+" کان سسٽم ۾ گهٽتائي ايندي ۽ موسم صاف ٿي ويندو.</p>");
   }else{
-    lines.push("<p>"+dayLabelD(end)+" تائين رهندو، ان کان پوءِ جو حال اڃا صاف ناهي.</p>");
+    lines.push("<p>سسٽم واهي پانڌي ۾ "+dateStrIdx(end)+" تائين رهندو، ان کان پوءِ جو حال اڃا صاف ناهي.</p>");
   }
   return{html:lines.join(""),headline:sysName+" "+dayLabelD(start)+" کان ايندو.",start:start,end:end,peak:peak,wet:wet};
 }
@@ -562,11 +547,8 @@ function render(){
     }else{
       var whichDay=(a.tminTom!=null&&(a.tminToday==null||a.tminTom<a.tminToday))?1:0;
       var whichNight=nightNameD(whichDay);
-       $("alertPost").innerHTML="<p>سردي "+whichNight+" کان شروع ٿيندي.</p>"
-        +"<p>"+whichNight+" گرمي پد "+r0(worstMin)+" درجن تائين ڪري سگهي ٿو.</p>"
-        +(cl.level==="red"
-          ?"<p>گرم ڪپڙا پايو، فصل ۽ جانور سنڀاليو.</p>"
-          :"<p>گرم ڪپڙا پايو، جانورن جو خيال رکو.</p>");
+       $("alertPost").innerHTML="<p>واهي پانڌي ۾ سخت سردي جي لهر "+nightName(whichDay)+" يعني "+dateStrIdx(whichDay)+" کان داخل ٿيندي.</p>"
+        +"<p>"+nightName(whichDay)+" "+dateStrIdx(whichDay)+" گرمي پد گهٽ ۾ گهٽ "+r0(worstMin)+" درجن تائين ڪري سگهي ٿو ۽ "+(cl.level==="red"?"ريڊ الرٽ رهندو":"سخت سردي رهندي")+".</p>";
     }
   }
   else banner.style.display="none";
