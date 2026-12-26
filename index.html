@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="sd" dir="rtl">
 <head>
-<!-- WAHI_PANDHI_WEATHER_APP ui-version=2.3 -->
+<!-- WAHI_PANDHI_WEATHER_APP ui-version=2.4 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>واهي پانڌي موسم</title>
@@ -43,9 +43,6 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
 .day .dicon{height:52px;display:flex;align-items:center;justify-content:center}
 .day .dtemp{font-size:13px;direction:ltr;line-height:1.6}
 .day .dcond{font-size:11.5px;opacity:.9;line-height:1.9;min-height:42px}
-.previewRow{display:flex;gap:10px;margin-top:14px}
-.previewRow button{flex:1;font-family:inherit;background:rgba(255,255,255,.16);border:1px dashed rgba(255,255,255,.5);color:#fff;border-radius:14px;padding:6px 6px 10px;font-size:14.5px;font-weight:700;line-height:1.9}
-#fakeBadge{display:none;background:#c62828;border-radius:10px;padding:4px 12px 8px;margin:0 0 12px;font-weight:700;text-align:center;font-size:14.5px}
 .tabs{position:fixed;left:0;right:0;bottom:0;background:rgba(8,47,84,.97);display:flex;border-top:1px solid rgba(255,255,255,.2);z-index:10}
 .tabs button{flex:1;font-family:inherit;background:none;border:none;color:#bcd7f2;padding:6px 0 12px;font-size:17px;font-weight:700;line-height:1.9}
 .tabs button.active{color:#fff;border-top:3px solid #ffb300}
@@ -69,7 +66,6 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
   </div>
 
   <button id="alertBanner" onclick="openView('alert')"></button>
-  <div id="fakeBadge">نقلي جهلڪ — اصل اڳڪٿي ناهي</div>
 
   <div id="viewMain">
     <button class="topCard" onclick="openView('h24')">
@@ -99,9 +95,6 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
       <div class="days" id="days"></div>
     </div>
 
-    <div class="previewRow hidden" id="backRow">
-      <button onclick="showPreview(null)">اصل موسم</button>
-    </div>
     <div id="status"></div>
   </div>
 
@@ -123,10 +116,6 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
   <div id="viewTafseel" class="hidden detail">
     <div class="card"><h2>اڄ</h2><div id="todayDetail"></div></div>
     <div class="card hidden" id="fogCard"><h2>ڌنڌ</h2><div id="fogDetail"></div></div>
-    <div class="previewRow">
-      <button onclick="showPreview('storm');openView('main')">نقلي مينهن</button>
-      <button onclick="showPreview('fog');openView('main')">نقلي ڌنڌ</button>
-    </div>
   </div>
 </div>
 
@@ -143,7 +132,7 @@ var API="https://api.open-meteo.com/v1/forecast?latitude="+LAT+"&longitude="+LON
  +"&hourly=temperature_2m,precipitation_probability,weather_code,cloud_cover,visibility,relative_humidity_2m,wind_speed_10m,relative_humidity_700hPa,relative_humidity_850hPa"
  +"&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"
  +"&forecast_days=10&timezone=Asia%2FKarachi&models="+MODELS.join(",");
-var DATA=null, preview=null, curView="main";
+var DATA=null, curView="main";
 
 function $(id){return document.getElementById(id)}
 function showView(v){
@@ -239,9 +228,9 @@ function condKind(code,cloud,rainP,isDay){
 var COND_TEXT={sun:"سج نڪتل، آسمان صاف",partly:"هلڪا ڪڪر",cloud:"ڪڪر ڇانيل",rain:"مينهن",storm:"گوڙ وڄ سان مينهن",night:"صاف رات",nightrain:"رات جو مينهن",nightstorm:"رات جو گوڙ وڄ سان مينهن",fog:"ڌنڌ"};
 function coldLabel(tmin){
   if(tmin==null)return null;
-  if(tmin<=3)return{level:"red",strip:"ريڊ الرٽ",text:"ريڊ الرٽ: رات "+r0(tmin)+" درجا. فصل، جانور سنڀاليو."};
-  if(tmin<5)return{level:"warn",strip:"سخت سردي جي لهر",text:"سخت سردي: رات "+r0(tmin)+" درجا."};
-  if(tmin<10)return{level:"info",strip:"گهڻي سردي جي لهر",text:"گهڻي سردي: رات "+r0(tmin)+" درجا."};
+  if(tmin<=3)return{level:"red",strip:"ريڊ الرٽ"};
+  if(tmin<5)return{level:"warn",strip:"سخت سردي جي لهر"};
+  if(tmin<10)return{level:"info",strip:"گهڻي سردي جي لهر"};
   return null;
 }
 
@@ -570,10 +559,6 @@ function render(){
   if(!DATA)return;
   var a=analyse(), H=DATA.hourly;
   var kind=a.kind, cond=COND_TEXT[kind];
-  if(preview==="storm"){kind="storm";cond="گوڙ وڄ سان مينهن"}
-  if(preview==="fog"){kind="fog";cond="گهاٽي ڌنڌ"}
-  $("fakeBadge").style.display=preview?"block":"none";
-  $("backRow").classList.toggle("hidden",!preview);
 
   var hero=$("hero");
   hero.className="hero"+(kind.indexOf("night")===0?" night":kind==="fog"?" foggy":kind==="storm"?" stormy":"");
@@ -582,14 +567,12 @@ function render(){
     for(var i=0;i<14;i++)sceneHtml+='<span class="rainline" style="left:'+(6+i*6.5)+'%;animation-delay:'+(i*0.09)+'s"></span>';
   }
   $("scene").innerHTML=sceneHtml;
-  if(!preview&&a.rainNow<10&&a.rain12<10&&(kind==="rain"||kind==="storm"))cond="ڪڪر ڇانيل";
+  if(a.rainNow<10&&a.rain12<10&&(kind==="rain"||kind==="storm"))cond="ڪڪر ڇانيل";
   $("condText").textContent=cond;
   $("bigTemp").textContent=r0(a.cur.temperature_2m)+"°";
   $("minMax").innerHTML="گهٽ "+r0(a.tminToday)+"° &nbsp;·&nbsp; وڌيڪ "+r0(a.tmaxToday)+"°";
   var feels="محسوس "+r0(a.cur.apparent_temperature)+"° · هوا "+r0(a.cur.wind_speed_10m)+" ڪلوميٽر، "+dirName(a.cur.wind_direction_10m)+" کان";
-  if(preview==="storm")feels+=" · مينهن 80 سيڪڙو (نقلي)";
-  else if(preview==="fog")feels+=" · ڌنڌ گهاٽي (نقلي)";
-  else if(a.rain12>=10)feels+=" · مينهن "+r0(a.rain12)+" سيڪڙو";
+  if(a.rain12>=10)feels+=" · مينهن "+r0(a.rain12)+" سيڪڙو";
   $("feels").textContent=feels;
 
   var worstMin=Math.min(a.tminToday==null?99:a.tminToday,a.tminTom==null?99:a.tminTom);
@@ -662,15 +645,20 @@ function renderDays(a){
   $("days").innerHTML=html;
 }
 function renderDetails(a,sys){
-  var H=DATA.hourly,D=DATA.daily,p=[];
-  p.push("<p><b>هاڻي:</b> "+r0(a.cur.temperature_2m)+" درجا، محسوس "+r0(a.cur.apparent_temperature)+" درجا.</p>");
-  p.push("<p><b>اڄ، "+dateStrIdx(0)+":</b> گهٽ "+r0(a.tminToday)+" درجا، وڌيڪ "+r0(a.tmaxToday)+" درجا.</p>");
-  var cl=coldLabel(a.tminToday); if(cl)p.push("<p>"+cl.text+"</p>");
-  if(a.rain12>=10)p.push("<p><b>مينهن:</b> "+r0(a.rain12)+" سيڪڙو."+(sys.wet===false?" هوا سڪي، اميد گهٽ.":"")+"</p>");
-  if(a.cloud!=null&&a.cloud>=20)p.push("<p><b>ڪڪر:</b> "+(a.cloud>=75?"گهڻا آهن.":"هلڪا آهن.")+"</p>");
-  p.push("<p><b>هوا:</b> "+r0(a.cur.wind_speed_10m)+" ڪلوميٽر، "+dirName(a.cur.wind_direction_10m)+" کان.</p>");
+  /* Plain sentences, same format as 24-hour post (user 26 Dec 16:48):
+     place first, no colon headings, no analysis words. */
+  var D=DATA.daily,p=[];
+  p.push("<p>واهي پانڌي ۾ هاڻي درجا حرارت "+r0(a.cur.temperature_2m)+" درجا آهي، محسوس "+r0(a.cur.apparent_temperature)+" درجا ٿي رهيو آهي.</p>");
+  var coldWord="";
+  if(a.tminToday!=null&&a.tminToday<=3)coldWord=" ۽ ريڊ الرٽ رهندو";
+  else if(a.tminToday!=null&&a.tminToday<=5)coldWord=" ۽ سخت سردي رهندي";
+  else if(a.tminToday!=null&&a.tminToday<10)coldWord=" ۽ گهڻي سردي رهندي";
+  p.push("<p>اڄ "+dateStrIdx(0)+" گهٽ ۾ گهٽ درجا حرارت "+r0(a.tminToday)+" درجا ۽ وڌ ۾ وڌ درجا حرارت "+r0(a.tmaxToday)+" درجا رهندو"+coldWord+".</p>");
+  if(a.rain12>=10)p.push("<p>مينهن جو امڪان "+r0(a.rain12)+" سيڪڙو آهي."+(sys.wet===false?" هوا سڪي آهي، تنهن ڪري مينهن جي اميد گهٽ آهي.":"")+"</p>");
+  if(a.cloud!=null&&a.cloud>=20)p.push("<p>آسمان تي "+(a.cloud>=75?"گهڻا":"هلڪا")+" ڪڪر آهن.</p>");
+  p.push("<p>هوا "+dirName(a.cur.wind_direction_10m)+" کان "+r0(a.cur.wind_speed_10m)+" ڪلوميٽر في ڪلاڪ جي رفتار سان هلندي.</p>");
   var sr=D.sunrise_ecmwf_ifs025?D.sunrise_ecmwf_ifs025[0]:null, ss=D.sunset_ecmwf_ifs025?D.sunset_ecmwf_ifs025[0]:null;
-  if(sr)p.push("<p><b>سج نڪرڻ:</b> "+fmtTime(sr)+"، <b>سج لهڻ:</b> "+fmtTime(ss)+".</p>");
+  if(sr&&ss)p.push("<p>سج "+fmtWagi(sr)+" نڪرندو ۽ "+fmtWagi(ss)+" لهندو.</p>");
   $("todayDetail").innerHTML=p.join("");
 
   var f=[], showFog=false;
@@ -682,7 +670,6 @@ function renderDetails(a,sys){
   $("fogCard").classList.toggle("hidden",!showFog);
   $("fogDetail").innerHTML=f.join("");
 }
-function showPreview(p){preview=p;render();window.scrollTo(0,0)}
 
 function loadData(manual){
    $("status").textContent="تازو ٿي رهيو آهي…";
