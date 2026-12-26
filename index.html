@@ -366,10 +366,8 @@ function systemAnalysis(a){
     for(var d=0;d<10;d++){var t=med(mvals("daily","temperature_2m_min",d));if(t!=null)mins.push(t)}
     var low=mins.length?Math.min.apply(null,mins):null;
     var html="<p>"+dateStrIdx(0)+" کان "+dateStrIdx(9)+" تائين ڪو سسٽم نٿو اچي.</p><p>موسم سڪو رهندو."+(low!=null?" رات جو گهٽ ۾ گهٽ "+r0(low)+" درجا رهندو.":"")+"</p>";
-    if(SAT&&SAT.quetta>=0.6)html+="<p>سيٽلائيٽ ۾ بلوچستان طرف ڪڪر نظر اچن ٿا، پر واهي پانڌي طرف اچڻ جي خبر ناهي.</p>";
     return{headline:"ڪو سسٽم ناهي. موسم سڪو رهندو.",html:html,sysRain:0,wet:null};
   }
-  if(rain&&SAT&&SAT.quetta>=0.5)parts.push("<p>سيٽلائيٽ ۾ بلوچستان طرف ڪڪر نظر اچن ٿا.</p>");
   return{
     headline:cold?cold.headline:rain.headline,
     html:parts.join(""),
@@ -519,13 +517,11 @@ function fogPost(a){
     var lastIso=H.time[Math.max(a.hi,end-1)];
     var noFog="<p>واهي پانڌي ۾ اڄ "+dateStrIdx(0)+" کان "+dateStrHour(lastIso)
       +" تائين ڌنڌ جو ڪو امڪان ناهي، آسمان صاف رهندو ۽ سج صبح نظر ايندو.</p>";
-    if(SAT&&SAT.wahi<0.20)noFog+="<p>سيٽلائيٽ ۾ به آسمان صاف نظر اچي ٿو.</p>";
     return noFog;
   }
   var fogHtml="<p>واهي پانڌي ۾ "+fogSentences(info,a,"ايندڙ 3 ڏينهن")+"</p>";
-  /* IR satellite confirms cloud, not fog itself: low fog is warm like
-     ground. Fog news stays from humidity/temperature/visibility. */
-  if(SAT&&SAT.wahi>=0.20)fogHtml+="<p>سيٽلائيٽ ۾ ڪڪر نظر اچن ٿا، پر ڌنڌ جي خبر نمي ۽ درجا حرارت ڏسي ڏني وئي آهي.</p>";
+  /* Satellite analysis backend only, never mentioned in text
+     (user 26 Dec 18:05). Fog news from humidity/temperature. */
   return fogHtml;
 }
 function h24Post(a,sys){
@@ -539,9 +535,13 @@ function h24Post(a,sys){
   var endIdx=a.hi;
   while(endIdx<H.time.length&&new Date(H.time[endIdx])<=windowEnd)endIdx++;
   /* endIdx is exclusive; hourly points hi..endIdx-1 are inside 24h. */
-  var cond=COND_TEXT[a.kind];
-  if(a.rain24<10&&(a.kind==="rain"||a.kind==="storm"))cond="ڪڪر ڇانيل";
-  p.push("<p>واهي پانڌي ۾ "+cond+" آهي ۽ هاڻي درجا حرارت "+r0(a.cur.temperature_2m)+" درجا آهي، محسوس "+r0(a.cur.apparent_temperature)+" درجا ٿي رهيو آهي.</p>");
+  /* First sentence, user exact style 26 Dec 18:05:
+     واهي پانڌي ۾ رات جو موسم صاف رهندو ۽ هن وقت درجا حرارت
+     18 درجا آهي جڏهن ته محسوس ٿيندڙ درجا حرارت 14 درجا آهي. */
+  var condWord={sun:"صاف",night:"صاف",partly:"هلڪن ڪڪرن وارو",cloud:"ڪڪرن وارو",rain:"مينهن وارو",nightrain:"مينهن وارو",storm:"گوڙ وڄ ۽ مينهن وارو",nightstorm:"گوڙ وڄ ۽ مينهن وارو",fog:"ڌنڌ وارو"}[a.kind]||"صاف";
+  if(a.rain24<10&&(a.kind==="rain"||a.kind==="storm"||a.kind==="nightrain"||a.kind==="nightstorm"))condWord="ڪڪرن وارو";
+  var dayPart=a.isDay?"ڏينهن جو":"رات جو";
+  p.push("<p>واهي پانڌي ۾ "+dayPart+" موسم "+condWord+" رهندو ۽ هن وقت درجا حرارت "+r0(a.cur.temperature_2m)+" درجا آهي جڏهن ته محسوس ٿيندڙ درجا حرارت "+r0(a.cur.apparent_temperature)+" درجا آهي.</p>");
   var minT=null,maxT=null,minIdx=a.hi;
   for(var i=a.hi;i<endIdx;i++){
     var t=med(mvals("hourly","temperature_2m",i));
@@ -585,8 +585,6 @@ function h24Post(a,sys){
     });
     p.push("<p>سج "+sunParts.join(" ۽ ")+".</p>");
   }
-  var satLine=satWahiSentence(a);
-  if(satLine)p.push(satLine);
   return p.join("");
 }
 function render(){
@@ -736,14 +734,6 @@ function loadData(manual){
    IR cannot honestly detect low fog (warm like ground), so fog
    news stays humidity/temperature/visibility based. */
 function satUrl(ts,x,y){return "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Himawari_AHI_Band13_Clean_Infrared/default/"+ts+"/GoogleMapsCompatible_Level6/6/"+y+"/"+x+".png"}
-function satWahiSentence(a){
-  if(!SAT)return "";
-  var s=SAT.wahi,m=a?a.cloud:null;
-  if(s<0.20&&(m==null||m<35))return "<p>سيٽلائيٽ ۾ به واهي پانڌي مٿان آسمان صاف نظر اچي ٿو.</p>";
-  if(s>=0.50&&(m==null||m>=40))return "<p>سيٽلائيٽ ۾ به واهي پانڌي مٿان ڪڪر نظر اچن ٿا.</p>";
-  if(s>=0.20&&s<0.50)return "<p>سيٽلائيٽ ۾ واهي پانڌي جي ويجهو ڪجهه ڪڪر نظر اچن ٿا.</p>";
-  return "";
-}
 var satLoading=false,satLoadedAt=0;
 function loadSatBackend(force){
   if(satLoading)return;
