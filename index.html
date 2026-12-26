@@ -14,7 +14,7 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
 .topbar{display:flex;justify-content:space-between;align-items:center;padding:2px 2px 8px;gap:10px}
 .topbar h1{font-size:21px;margin:0;font-weight:700;line-height:1.9}
 .topbar .sub{font-size:13px;opacity:.88;line-height:1.9}
-#refreshBtn{font-family:inherit;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:999px;padding:2px 16px 6px;font-size:14px;white-space:nowrap}
+#topBackBtn{font-family:inherit;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:999px;padding:2px 18px 6px;font-size:15px;font-weight:700;white-space:nowrap}
 #alertBanner{display:none;width:100%;text-align:right;font-family:inherit;color:#fff;border:none;cursor:pointer;background:#c62828;border-radius:14px;padding:8px 16px 12px;margin:0 0 12px;font-weight:700;font-size:17px;line-height:2}
 #alertBanner:active{opacity:.85}
 #alertBanner.warn{background:#ef6c00}
@@ -49,7 +49,6 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
 .detail p,.post p{line-height:2.15;font-size:15.5px;margin:6px 0}
 .detail .k,.post .k{opacity:.82}
 .post h2{font-size:19px;margin:2px 0 4px;line-height:2}
-.backBtn{font-family:inherit;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:999px;padding:2px 18px 6px;font-size:15px;font-weight:700;margin-bottom:12px}
 #status{font-size:13px;opacity:.88;text-align:center;margin-top:12px;line-height:2}
 .hidden{display:none!important}
 .rainline{position:absolute;top:0;width:2px;height:34px;background:linear-gradient(180deg,transparent,#b3e5fc);border-radius:2px;animation:fall .7s linear infinite;opacity:.8}
@@ -62,7 +61,7 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
 <div id="app">
   <div class="topbar">
     <div><h1>واهي پانڌي موسم</h1><div class="sub" id="updatedAt">تازو ٿي رهيو آهي…</div></div>
-    <button id="refreshBtn" onclick="loadData(true)">تازو ڪريو</button>
+    <button id="topBackBtn" class="hidden" onclick="goBack()">› واپس</button>
   </div>
 
   <button id="alertBanner" onclick="openView('alert')"></button>
@@ -103,22 +102,18 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
   </div>
 
   <div id="viewAlert" class="hidden">
-    <button class="backBtn" onclick="goBack()">› واپس</button>
     <div class="card post"><h2 id="alertTitle">سردي جي لهر</h2><div id="alertPost"><p>تازو ٿي رهيو آهي…</p></div></div>
   </div>
 
   <div id="viewH24" class="hidden">
-    <button class="backBtn" onclick="goBack()">› واپس</button>
     <div class="card post"><h2>ايندڙ 24 ڪلاڪن جي اپڊيٽ</h2><div id="h24Post"><p>تازو ٿي رهيو آهي…</p></div></div>
   </div>
 
   <div id="viewSystem" class="hidden">
-    <button class="backBtn" onclick="goBack()">› واپس</button>
     <div class="card post"><h2>ايندڙ سسٽم جي اپڊيٽ</h2><div id="sysPost"><p>تازو ٿي رهيو آهي…</p></div></div>
   </div>
 
   <div id="viewFog" class="hidden">
-    <button class="backBtn" onclick="goBack()">› واپس</button>
     <div class="card post"><h2>ڌنڌ جي اپڊيٽ</h2><div id="fogPost"><p>تازو ٿي رهيو آهي…</p></div></div>
   </div>
 
@@ -154,6 +149,7 @@ function showView(v){
   $("viewTafseel").classList.toggle("hidden",v!=="tafseel");
   $("btnMausam").classList.toggle("active",v!=="tafseel");
   $("btnTafseel").classList.toggle("active",v==="tafseel");
+  $("topBackBtn").classList.toggle("hidden",!(v==="alert"||v==="h24"||v==="system"||v==="fog"));
   window.scrollTo(0,0);
 }
 function openView(v){
@@ -294,8 +290,13 @@ function dayLabelD(d){return dayLabel(d)+"، "+dateStrIdx(d)}
 function coldWavePost(){
   /* Permanent format (user 26 Dec 15:41): place+wave+entry+till,
      coldest night, every night minimum, end line. Nothing else. */
+  /* Night minimum: the daily minimum of day d+1 falls in the early
+     morning after the night starting on day d, so the night of
+     26 Dec takes 27 Dec's daily minimum. Using day d's own minimum
+     labelled tonight with this morning's temperature (caught
+     26 Dec evening: post said tonight 8, tonight was ~5). */
   var mins=[],d,t;
-  for(d=0;d<10;d++)mins.push(med(mvals("daily","temperature_2m_min",d)));
+  for(d=0;d<10;d++)mins.push(med(mvals("daily","temperature_2m_min",Math.min(d+1,9))));
   var lowDay=-1,lowMin=99;
   for(d=0;d<7;d++){t=mins[d];if(t!=null&&t<lowMin){lowMin=t;lowDay=d}}
   if(lowDay<0||lowMin>=10)return null;
@@ -718,7 +719,7 @@ function loadData(manual){
       var c=JSON.parse(localStorage.getItem("wpw_cache")||"null");
       if(c&&c.d){DATA=c.d; $("status").textContent="انٽرنيٽ ناهي. پراڻي معلومات آهي.";render();return}
     }catch(e2){}
-     $("status").textContent="معلومات نه آئي. «تازو ڪريو» دٻايو.";
+     $("status").textContent="معلومات نه آئي. انٽرنيٽ چيڪ ڪريو.";
      $("condText").textContent="معلومات نه آئي";
   });
 }
