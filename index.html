@@ -411,9 +411,17 @@ function fogHourRisk(i){
   var wind=mavg("hourly","wind_speed_10m",i);
   return rh!=null&&rh>=88&&wind!=null&&wind<10;
 }
-function fogInfo(a){
+function fogInfo(a,maxEnd){
   var H=DATA.hourly, center, isFog, current=false;
   if(a.foggy){center=a.hi;isFog=fogHourStrict;current=true}
+  else if(maxEnd!=null){
+    /* 24-hour post: fog only if it starts inside the window. */
+    center=-1;isFog=fogHourRisk;
+    for(var j=a.hi;j<Math.min(maxEnd,H.time.length);j++){
+      if(fogHourRisk(j)){center=j;break}
+    }
+    if(center<0)return null;
+  }
   else{
     var tmrIdx=H.time.indexOf(DATA.daily.time[1]+"T06:00");
     if(tmrIdx<0){tmrIdx=a.hi+(24-new Date().getHours())+6;
@@ -423,9 +431,11 @@ function fogInfo(a){
   }
   var start=center;
   while(start>0&&center-start<18&&isFog(start-1))start--;
-  var limit=Math.min(H.time.length,a.hi+37);
+  if(maxEnd!=null&&start<a.hi)start=a.hi;
+  var limit=maxEnd!=null?Math.min(H.time.length,maxEnd):Math.min(H.time.length,a.hi+37);
   var end=center;
   while(end<limit&&isFog(end))end++;
+  var capped=maxEnd!=null&&end>=limit;
   var endIdx=(end<limit)?end:null;
   var minVis=null, from=current?a.hi:start, to=(endIdx!=null?endIdx-1:limit-1);
   for(var i=from;i<=to;i++){
@@ -433,7 +443,7 @@ function fogInfo(a){
     if(v!=null&&(minVis==null||v<minVis))minVis=v;
   }
   var rhC=mavg("hourly","relative_humidity_2m",center);
-  return{start:start,endIdx:endIdx,minVis:minVis,rh:rhC,current:current,
+  return{start:start,endIdx:endIdx,minVis:minVis,rh:rhC,current:current,capped:capped,
     dense:minVis!=null&&minVis<300};
 }
 function fogRangeText(info){
@@ -465,7 +475,11 @@ function fogSentences(info,a){
     var sameDay=H.time[info.endIdx].substring(0,10)===H.time[info.start].substring(0,10);
     endLabel=sameDay?fmtWagi(H.time[info.endIdx]):hourLabel(info.endIdx);
   }
-  if(info.current){
+  if(info.capped){
+    /* 24-hour post: do not describe clearing beyond the window. */
+    if(info.current)lines.push(name+" هاڻي آهي ۽ ايندڙ 24 ڪلاڪن جي آخر تائين رهندي.");
+    else lines.push(name+" "+hourLabel(info.start)+" کان ايندڙ 24 ڪلاڪن جي آخر تائين رهڻ جو امڪان آهي.");
+  }else if(info.current){
     if(info.start<a.hi&&info.start>0)
       lines.push(name+" "+hourLabel(info.start)+" کان آهي"+(endLabel?" ۽ "+endLabel+" تائين رهندي.":" ۽ دير تائين رهندي."));
     else
@@ -474,7 +488,9 @@ function fogSentences(info,a){
     lines.push(name+" "+hourLabel(info.start)+" کان"+(endLabel?" "+endLabel+" تائين":" دير تائين")+" رهڻ جو امڪان آهي.");
   }
   lines.push(fogRangeText(info));
-  if(info.endIdx!=null){
+  if(info.capped){
+    /* Sun-clearing time is beyond 24 hours; leave it out here. */
+  }else if(info.endIdx!=null){
     var endIso=H.time[info.endIdx];
     var di=DATA.daily.time.indexOf(endIso.substring(0,10));
     var sr=(di>=0&&DATA.daily.sunrise_ecmwf_ifs025)?DATA.daily.sunrise_ecmwf_ifs025[di]:null;
@@ -492,20 +508,62 @@ function fogSentences(info,a){
   return lines.join(" ");
 }
 function h24Post(a,sys){
+  /* Permanent format (user 26 Dec 16:16-16:17): place first, plain
+     sentences, dates, گهٽ ۾ گهٽ / وڌ ۾ وڌ درجا حرارت wording, no
+     colon headings — and ONLY the next 24 hours. Anything beyond
+     belongs in the separate system section, not here. */
   var H=DATA.hourly,D=DATA.daily,p=[];
+  var now=(a.cur&&a.cur.time)?new Date(a.cur.time):new Date(H.time[a.hi]);
+  var windowEnd=new Date(now.getTime()+24*60*60*1000);
+  var endIdx=a.hi;
+  while(endIdx<H.time.length&&new Date(H.time[endIdx])<=windowEnd)endIdx++;
+  /* endIdx is exclusive; hourly points hi..endIdx-1 are inside 24h. */
   var cond=COND_TEXT[a.kind];
   if(a.rain24<10&&(a.kind==="rain"||a.kind==="storm"))cond="ڪڪر ڇانيل";
-  p.push("<p><b>"+cond+".</b> هاڻي "+r0(a.cur.temperature_2m)+" درجا، محسوس "+r0(a.cur.apparent_temperature)+" درجا.</p>");
-  p.push("<p><b>اڄ، "+dateStrIdx(0)+":</b> گهٽ "+r0(a.tminToday)+" درجا، وڌيڪ "+r0(a.tmaxToday)+" درجا.</p>");
-  p.push("<p><b>سڀاڻي، "+dateStrIdx(1)+":</b> گهٽ "+r0(a.tminTom)+" درجا، وڌيڪ "+r0(a.tmaxTom)+" درجا.</p>");
-  var cl=coldLabel(Math.min(a.tminToday==null?99:a.tminToday,a.tminTom==null?99:a.tminTom));
-  if(cl)p.push("<p>"+cl.text+"</p>");
-  if(a.rain24>=10)p.push("<p><b>مينهن:</b> "+r0(a.rain24)+" سيڪڙو، "+fmtTime(H.time[a.rain24Idx])+" جي ويجهو."+(sys.wet===false?" هوا سڪي، اميد گهٽ.":"")+"</p>");
-  var fog=fogInfo(a);
-  if(fog)p.push("<p><b>ڌنڌ:</b> "+fogSentences(fog,a)+"</p>");
-  p.push("<p><b>هوا:</b> "+r0(a.cur.wind_speed_10m)+" ڪلوميٽر، "+dirName(a.cur.wind_direction_10m)+" کان.</p>");
-  var sr=D.sunrise_ecmwf_ifs025?D.sunrise_ecmwf_ifs025[0]:null, ss=D.sunset_ecmwf_ifs025?D.sunset_ecmwf_ifs025[0]:null;
-  if(sr)p.push("<p><b>سج نڪرڻ:</b> "+fmtTime(sr)+"، <b>سج لهڻ:</b> "+fmtTime(ss)+".</p>");
+  p.push("<p>واهي پانڌي ۾ "+cond+" آهي ۽ هاڻي درجا حرارت "+r0(a.cur.temperature_2m)+" درجا آهي، محسوس "+r0(a.cur.apparent_temperature)+" درجا ٿي رهيو آهي.</p>");
+  var minT=null,maxT=null,minIdx=a.hi;
+  for(var i=a.hi;i<endIdx;i++){
+    var t=med(mvals("hourly","temperature_2m",i));
+    if(t==null)continue;
+    if(minT==null||t<minT){minT=t;minIdx=i}
+    if(maxT==null||t>maxT)maxT=t;
+  }
+  if(minT!=null&&maxT!=null){
+    var minIso=H.time[minIdx], minHour=new Date(minIso).getHours();
+    var minDate=minIso.substring(0,10), minLabel;
+    if(minHour>=18){
+      minLabel=(minDate===D.time[0]?"اڄ رات":minDate===D.time[1]?"سڀاڻي رات":dayName(minDate)+" رات")+"، "+dateStrHour(minIso);
+    }else if(minHour<12&&minDate===D.time[1]){
+      /* Early tomorrow morning is still tonight (dated today). */
+      minLabel="اڄ رات، "+dateStrIdx(0);
+    }else{
+      minLabel=hourLabel(minIdx);
+    }
+    var coldWord="";
+    if(minT<=3)coldWord=" ۽ ريڊ الرٽ رهندو";
+    else if(minT<=5)coldWord=" ۽ سخت سردي رهندي";
+    else if(minT<10)coldWord=" ۽ گهڻي سردي رهندي";
+    p.push("<p>"+minLabel+" گهٽ ۾ گهٽ درجا حرارت "+r0(minT)+" درجا رهندو ۽ ايندڙ 24 ڪلاڪن ۾ وڌ ۾ وڌ درجا حرارت "+r0(maxT)+" درجا رهندو"+coldWord+".</p>");
+  }
+  if(a.rain24>=10&&a.rain24Idx<endIdx)p.push("<p>مينهن جو امڪان "+r0(a.rain24)+" سيڪڙو آهي، "+hourLabel(a.rain24Idx)+" جي ويجهو."+(sys.wet===false?" هوا سڪي آهي، تنهن ڪري مينهن جي اميد گهٽ آهي.":"")+"</p>");
+  var fog=fogInfo(a,endIdx);
+  if(fog)p.push("<p>"+fogSentences(fog,a)+"</p>");
+  p.push("<p>هوا "+dirName(a.cur.wind_direction_10m)+" کان "+r0(a.cur.wind_speed_10m)+" ڪلوميٽر في ڪلاڪ جي رفتار سان هلندي.</p>");
+  var sunEvents=[];
+  for(var d=0;d<Math.min(3,D.time.length);d++){
+    var sr=D.sunrise_ecmwf_ifs025?D.sunrise_ecmwf_ifs025[d]:null;
+    var ss=D.sunset_ecmwf_ifs025?D.sunset_ecmwf_ifs025[d]:null;
+    if(sr&&new Date(sr)>now&&new Date(sr)<=windowEnd)sunEvents.push({iso:sr,verb:"نڪرندو"});
+    if(ss&&new Date(ss)>now&&new Date(ss)<=windowEnd)sunEvents.push({iso:ss,verb:"لهندو"});
+  }
+  sunEvents.sort(function(x,y){return new Date(x.iso)-new Date(y.iso)});
+  if(sunEvents.length){
+    var sunParts=sunEvents.map(function(e){
+      var sameDay=e.iso.substring(0,10)===D.time[0];
+      return (sameDay?"":relDayHour(e.iso)+"، "+dateStrHour(e.iso)+" ")+fmtWagi(e.iso)+" "+e.verb;
+    });
+    p.push("<p>سج "+sunParts.join(" ۽ ")+".</p>");
+  }
   return p.join("");
 }
 function render(){
