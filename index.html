@@ -76,6 +76,10 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
       <div class="t">ايندڙ سسٽم جي اپڊيٽ</div>
       <div class="more">دٻايو ‹</div>
     </button>
+    <button class="topCard" onclick="openView('fog')">
+      <div class="t">ڌنڌ جي اپڊيٽ</div>
+      <div class="more">دٻايو ‹</div>
+    </button>
 
     <div class="hero" id="hero">
       <div class="scene" id="scene"></div>
@@ -113,6 +117,11 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
     <div class="card post"><h2>ايندڙ سسٽم جي اپڊيٽ</h2><div id="sysPost"><p>تازو ٿي رهيو آهي…</p></div></div>
   </div>
 
+  <div id="viewFog" class="hidden">
+    <button class="backBtn" onclick="goBack()">› واپس</button>
+    <div class="card post"><h2>ڌنڌ جي اپڊيٽ</h2><div id="fogPost"><p>تازو ٿي رهيو آهي…</p></div></div>
+  </div>
+
   <div id="viewTafseel" class="hidden detail">
     <div class="card"><h2>اڄ</h2><div id="todayDetail"></div></div>
     <div class="card hidden" id="fogCard"><h2>ڌنڌ</h2><div id="fogDetail"></div></div>
@@ -141,6 +150,7 @@ function showView(v){
   $("viewAlert").classList.toggle("hidden",v!=="alert");
   $("viewH24").classList.toggle("hidden",v!=="h24");
   $("viewSystem").classList.toggle("hidden",v!=="system");
+  $("viewFog").classList.toggle("hidden",v!=="fog");
   $("viewTafseel").classList.toggle("hidden",v!=="tafseel");
   $("btnMausam").classList.toggle("active",v!=="tafseel");
   $("btnTafseel").classList.toggle("active",v==="tafseel");
@@ -456,8 +466,9 @@ function fogPrecaution(info){
     return "گاڏي آهستي هلايو، لائيٽون ٻاريو، غير ضروري سفر نه ڪريو.";
   return "گاڏي آهستي هلايو، لائيٽون ٻاريو.";
 }
-function fogSentences(info,a){
+function fogSentences(info,a,windowLabel){
   var H=DATA.hourly, lines=[];
+  windowLabel=windowLabel||"ايندڙ 24 ڪلاڪن";
   var name=info.dense?"گهاٽي ڌنڌ":"ڌنڌ";
   var endLabel=null;
   if(info.endIdx!=null){
@@ -465,9 +476,9 @@ function fogSentences(info,a){
     endLabel=sameDay?fmtWagi(H.time[info.endIdx]):hourLabel(info.endIdx);
   }
   if(info.capped){
-    /* 24-hour post: do not describe clearing beyond the window. */
-    if(info.current)lines.push(name+" هاڻي آهي ۽ ايندڙ 24 ڪلاڪن جي آخر تائين رهندي.");
-    else lines.push(name+" "+hourLabel(info.start)+" کان ايندڙ 24 ڪلاڪن جي آخر تائين رهڻ جو امڪان آهي.");
+    /* Windowed post: do not describe clearing beyond the window. */
+    if(info.current)lines.push(name+" هاڻي آهي ۽ "+windowLabel+" جي آخر تائين رهندي.");
+    else lines.push(name+" "+hourLabel(info.start)+" کان "+windowLabel+" جي آخر تائين رهڻ جو امڪان آهي.");
   }else if(info.current){
     if(info.start<a.hi&&info.start>0)
       lines.push(name+" "+hourLabel(info.start)+" کان آهي"+(endLabel?" ۽ "+endLabel+" تائين رهندي.":" ۽ دير تائين رهندي."));
@@ -495,6 +506,19 @@ function fogSentences(info,a){
   }
   lines.push(fogPrecaution(info));
   return lines.join(" ");
+}
+function fogPost(a){
+  /* Third top section (user 26 Dec 17:09): ڌنڌ جي اپڊيٽ, always
+     available. Looks at the next 3 days; no fog still gets a post. */
+  var H=DATA.hourly;
+  var end=Math.min(H.time.length,a.hi+72);
+  var info=fogInfo(a,end);
+  if(!info){
+    var lastIso=H.time[Math.max(a.hi,end-1)];
+    return "<p>واهي پانڌي ۾ اڄ "+dateStrIdx(0)+" کان "+dateStrHour(lastIso)
+      +" تائين ڌنڌ جو ڪو امڪان ناهي، آسمان صاف رهندو ۽ سج صبح نظر ايندو.</p>";
+  }
+  return "<p>واهي پانڌي ۾ "+fogSentences(info,a,"ايندڙ 3 ڏينهن")+"</p>";
 }
 function h24Post(a,sys){
   /* Permanent format (user 26 Dec 16:16-16:17): place first, plain
@@ -597,6 +621,7 @@ function render(){
   var sys=systemAnalysis(a);
   $("sysPost").innerHTML=sys.html;
   $("h24Post").innerHTML=h24Post(a,sys);
+  $("fogPost").innerHTML=fogPost(a);
 
   renderDial(a);
   renderDays(a);
