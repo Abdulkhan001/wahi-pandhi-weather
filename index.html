@@ -306,19 +306,19 @@ function coldWavePost(){
   var lines=[];
   lines.push("<p>واهي پانڌي ۾ "+waveName+" "+nightName(start)+" يعني "+dateStrIdx(start)+" کان داخل ٿيندي جيڪا "+dateStrIdx(end)+" تائين رهندي.</p>");
   var level=lowMin<=3?"ريڊ الرٽ رهندو":lowMin<=5?"سخت سردي رهندي":"گهڻي سردي رهندي";
-  lines.push("<p>"+nightName(lowDay)+" "+dateStrIdx(lowDay)+" گرمي پد گهٽ ۾ گهٽ "+r0(lowMin)+" درجن تائين ڪري سگهي ٿو ۽ "+level+".</p>");
+  lines.push("<p>"+nightName(lowDay)+" "+dateStrIdx(lowDay)+" گرمي پد گهٽ ۾ گهٽ "+r0(lowMin)+" ڊگرين تائين ڪري سگهي ٿو ۽ "+level+".</p>");
   var nights=[];
   for(d=start;d<=end;d++){
-    nights.push(dateStrIdx(d)+(d===start?" رات جو":"")+" گهٽ ۾ گهٽ درجا حرارت "+r0(mins[d])+" درجا");
+    nights.push(dateStrIdx(d)+(d===start?" رات جو":"")+" گهٽ ۾ گهٽ گرمي پد "+r0(mins[d])+" ڊگري");
   }
   var nightsText=nights.length>1?nights.slice(0,-1).join("، ")+" ۽ "+nights[nights.length-1]:nights[0];
   lines.push("<p>"+nightsText+" رهندو.</p>");
   if(end<9&&mins[end+1]!=null){
-    lines.push("<p>سردي جي لهر واهي پانڌي ۾ "+dateStrIdx(end)+" تائين رهندي ۽ "+dateStrIdx(end+1)+" کان سردي جي لهر ۾ گهٽتائي ايندي ۽ درجا حرارت "+r0(mins[end+1])+" درجن تائين وڌي ويندو.</p>");
+    lines.push("<p>سردي جي لهر واهي پانڌي ۾ "+dateStrIdx(end)+" تائين رهندي ۽ "+dateStrIdx(end+1)+" کان سردي جي لهر ۾ گهٽتائي ايندي ۽ گرمي پد "+r0(mins[end+1])+" ڊگرين تائين وڌي ويندو.</p>");
   }else{
     lines.push("<p>سردي جي لهر واهي پانڌي ۾ "+dateStrIdx(end)+" تائين رهندي، ان کان پوءِ جو حال اڃا صاف ناهي.</p>");
   }
-  return{html:lines.join(""),headline:"سردي جي لهر: "+nightNameD(lowDay)+" "+r0(lowMin)+" درجا.",start:start,end:end,lowDay:lowDay,lowMin:lowMin};
+  return{html:lines.join(""),headline:"سردي جي لهر: "+nightNameD(lowDay)+" "+r0(lowMin)+" ڊگري.",start:start,end:end,lowDay:lowDay,lowMin:lowMin};
 }
 function rainSystemPost(a){
   var H=DATA.hourly,D=DATA.daily,pcts=[],d,p;
@@ -365,7 +365,7 @@ function systemAnalysis(a){
     var mins=[];
     for(var d=0;d<10;d++){var t=med(mvals("daily","temperature_2m_min",d));if(t!=null)mins.push(t)}
     var low=mins.length?Math.min.apply(null,mins):null;
-    var html="<p>"+dateStrIdx(0)+" کان "+dateStrIdx(9)+" تائين ڪو سسٽم نٿو اچي.</p><p>موسم سڪو رهندو."+(low!=null?" رات جو گهٽ ۾ گهٽ "+r0(low)+" درجا رهندو.":"")+"</p>";
+    var html="<p>"+dateStrIdx(0)+" کان "+dateStrIdx(9)+" تائين ڪو سسٽم نٿو اچي.</p><p>موسم سڪو رهندو."+(low!=null?" رات جو گهٽ ۾ گهٽ "+r0(low)+" ڊگري رهندو.":"")+"</p>";
     return{headline:"ڪو سسٽم ناهي. موسم سڪو رهندو.",html:html,sysRain:0,wet:null};
   }
   return{
@@ -526,7 +526,7 @@ function fogPost(a){
 }
 function h24Post(a,sys){
   /* Permanent format (user 26 Dec 16:16-16:17): place first, plain
-     sentences, dates, گهٽ ۾ گهٽ / وڌ ۾ وڌ درجا حرارت wording, no
+     sentences, dates, گهٽ ۾ گهٽ / وڌ ۾ وڌ گرمي پد wording, no
      colon headings — and ONLY the next 24 hours. Anything beyond
      belongs in the separate system section, not here. */
   var H=DATA.hourly,D=DATA.daily,p=[];
@@ -536,12 +536,12 @@ function h24Post(a,sys){
   while(endIdx<H.time.length&&new Date(H.time[endIdx])<=windowEnd)endIdx++;
   /* endIdx is exclusive; hourly points hi..endIdx-1 are inside 24h. */
   /* First sentence, user exact style 26 Dec 18:05:
-     واهي پانڌي ۾ رات جو موسم صاف رهندو ۽ هن وقت درجا حرارت
-     18 درجا آهي جڏهن ته محسوس ٿيندڙ درجا حرارت 14 درجا آهي. */
+     واهي پانڌي ۾ رات جو موسم صاف رهندو ۽ هن وقت گرمي پد
+     18 ڊگري آهي جڏهن ته محسوس ٿيندڙ گرمي پد 14 ڊگري آهي. */
   var condWord={sun:"صاف",night:"صاف",partly:"هلڪن ڪڪرن وارو",cloud:"ڪڪرن وارو",rain:"مينهن وارو",nightrain:"مينهن وارو",storm:"گوڙ وڄ ۽ مينهن وارو",nightstorm:"گوڙ وڄ ۽ مينهن وارو",fog:"ڌنڌ وارو"}[a.kind]||"صاف";
   if(a.rain24<10&&(a.kind==="rain"||a.kind==="storm"||a.kind==="nightrain"||a.kind==="nightstorm"))condWord="ڪڪرن وارو";
   var dayPart=a.isDay?"ڏينهن جو":"رات جو";
-  p.push("<p>واهي پانڌي ۾ "+dayPart+" موسم "+condWord+" رهندو ۽ هن وقت درجا حرارت "+r0(a.cur.temperature_2m)+" درجا آهي جڏهن ته محسوس ٿيندڙ درجا حرارت "+r0(a.cur.apparent_temperature)+" درجا آهي.</p>");
+  p.push("<p>واهي پانڌي ۾ "+dayPart+" موسم "+condWord+" رهندو ۽ هن وقت گرمي پد "+r0(a.cur.temperature_2m)+" ڊگري آهي جڏهن ته محسوس ٿيندڙ گرمي پد "+r0(a.cur.apparent_temperature)+" ڊگري آهي.</p>");
   var minT=null,maxT=null,minIdx=a.hi;
   for(var i=a.hi;i<endIdx;i++){
     var t=med(mvals("hourly","temperature_2m",i));
@@ -564,7 +564,7 @@ function h24Post(a,sys){
     if(minT<=3)coldWord=" ۽ ريڊ الرٽ رهندو";
     else if(minT<=5)coldWord=" ۽ سخت سردي رهندي";
     else if(minT<10)coldWord=" ۽ گهڻي سردي رهندي";
-    p.push("<p>"+minLabel+" گهٽ ۾ گهٽ درجا حرارت "+r0(minT)+" درجا رهندو ۽ ايندڙ 24 ڪلاڪن ۾ وڌ ۾ وڌ درجا حرارت "+r0(maxT)+" درجا رهندو"+coldWord+".</p>");
+    p.push("<p>"+minLabel+" گهٽ ۾ گهٽ گرمي پد "+r0(minT)+" ڊگري رهندو ۽ ايندڙ 24 ڪلاڪن ۾ وڌ ۾ وڌ گرمي پد "+r0(maxT)+" ڊگري رهندو"+coldWord+".</p>");
   }
   if(a.rain24>=10&&a.rain24Idx<endIdx)p.push("<p>مينهن جو امڪان "+r0(a.rain24)+" سيڪڙو آهي، "+hourLabel(a.rain24Idx)+" جي ويجهو."+(sys.wet===false?" هوا سڪي آهي، تنهن ڪري مينهن جي اميد گهٽ آهي.":"")+"</p>");
   var fog=fogInfo(a,endIdx);
@@ -621,7 +621,7 @@ function render(){
       var whichDay=(a.tminTom!=null&&(a.tminToday==null||a.tminTom<a.tminToday))?1:0;
       var whichNight=nightNameD(whichDay);
        $("alertPost").innerHTML="<p>واهي پانڌي ۾ سخت سردي جي لهر "+nightName(whichDay)+" يعني "+dateStrIdx(whichDay)+" کان داخل ٿيندي.</p>"
-        +"<p>"+nightName(whichDay)+" "+dateStrIdx(whichDay)+" گرمي پد گهٽ ۾ گهٽ "+r0(worstMin)+" درجن تائين ڪري سگهي ٿو ۽ "+(cl.level==="red"?"ريڊ الرٽ رهندو":"سخت سردي رهندي")+".</p>";
+        +"<p>"+nightName(whichDay)+" "+dateStrIdx(whichDay)+" گرمي پد گهٽ ۾ گهٽ "+r0(worstMin)+" ڊگرين تائين ڪري سگهي ٿو ۽ "+(cl.level==="red"?"ريڊ الرٽ رهندو":"سخت سردي رهندي")+".</p>";
     }
   }
   else banner.style.display="none";
@@ -681,12 +681,12 @@ function renderDetails(a,sys){
   /* Plain sentences, same format as 24-hour post (user 26 Dec 16:48):
      place first, no colon headings, no analysis words. */
   var D=DATA.daily,p=[];
-  p.push("<p>واهي پانڌي ۾ هاڻي درجا حرارت "+r0(a.cur.temperature_2m)+" درجا آهي، محسوس "+r0(a.cur.apparent_temperature)+" درجا ٿي رهيو آهي.</p>");
+  p.push("<p>واهي پانڌي ۾ هاڻي گرمي پد "+r0(a.cur.temperature_2m)+" ڊگري آهي، محسوس "+r0(a.cur.apparent_temperature)+" ڊگري ٿي رهيو آهي.</p>");
   var coldWord="";
   if(a.tminToday!=null&&a.tminToday<=3)coldWord=" ۽ ريڊ الرٽ رهندو";
   else if(a.tminToday!=null&&a.tminToday<=5)coldWord=" ۽ سخت سردي رهندي";
   else if(a.tminToday!=null&&a.tminToday<10)coldWord=" ۽ گهڻي سردي رهندي";
-  p.push("<p>اڄ "+dateStrIdx(0)+" گهٽ ۾ گهٽ درجا حرارت "+r0(a.tminToday)+" درجا ۽ وڌ ۾ وڌ درجا حرارت "+r0(a.tmaxToday)+" درجا رهندو"+coldWord+".</p>");
+  p.push("<p>اڄ "+dateStrIdx(0)+" گهٽ ۾ گهٽ گرمي پد "+r0(a.tminToday)+" ڊگري ۽ وڌ ۾ وڌ گرمي پد "+r0(a.tmaxToday)+" ڊگري رهندو"+coldWord+".</p>");
   if(a.rain12>=10)p.push("<p>مينهن جو امڪان "+r0(a.rain12)+" سيڪڙو آهي."+(sys.wet===false?" هوا سڪي آهي، تنهن ڪري مينهن جي اميد گهٽ آهي.":"")+"</p>");
   if(a.cloud!=null&&a.cloud>=20)p.push("<p>آسمان تي "+(a.cloud>=75?"گهڻا":"هلڪا")+" ڪڪر آهن.</p>");
   p.push("<p>هوا "+dirName(a.cur.wind_direction_10m)+" کان "+r0(a.cur.wind_speed_10m)+" ڪلوميٽر في ڪلاڪ جي رفتار سان هلندي.</p>");
