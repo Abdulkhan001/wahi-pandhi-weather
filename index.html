@@ -206,7 +206,11 @@ var API="https://api.open-meteo.com/v1/forecast?latitude="+LAT+"&longitude="+LON
  +"&hourly=temperature_2m,precipitation_probability,weather_code,cloud_cover,visibility,relative_humidity_2m,wind_speed_10m,relative_humidity_700hPa,relative_humidity_850hPa"
  +"&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"
  +"&forecast_days=10&timezone=Asia%2FKarachi&models="+MODELS.join(",");
-var DATA=null, curView="main", SAT=null;
+var API_PAST="https://api.open-meteo.com/v1/forecast?latitude="+LAT+"&longitude="+LON
+ +"&daily=temperature_2m_min,precipitation_probability_max"
+ +"&past_days=7&forecast_days=1&timezone=Asia%2FKarachi&models="+MODELS.join(",");
+var DATA=null, curView="main", SAT=null, PAST_DAILY=null, pastLoaded=false;
+try{PAST_DAILY=JSON.parse(localStorage.getItem("wpw_past_daily")||"null")}catch(e){}
 
 function $(id){return document.getElementById(id)}
 function showView(v){
@@ -357,71 +361,169 @@ function dateStrIdx(d){
 function nightNameD(d){return nightName(d)+"، "+dateStrIdx(d)}
 function nightDate(d){return dateStrIdx(d)+" رات"}
 function dayLabelD(d){return dayLabel(d)+"، "+dateStrIdx(d)}
+
+/* Wave/system start must not shift daily (user 27 Dec): yesterday
+   the cold wave entered 26 Dec, today the post said it enters
+   27 Dec — same wave, not a second one. Night minimums are kept
+   by date (history + past 7 days from the model + current data:
+   daily minimum of day d is the night starting day d-1), so a
+   wave already running keeps its real entry date and the post
+   says it is jari (ongoing). "Dakhil thindi" is only for a wave
+   whose first cold night is today or later. */
+function isoShift(iso,n){
+  var a=iso.split("-"),d=new Date(Date.UTC(+a[0],+a[1]-1,+a[2]+n));
+  return d.getUTCFullYear()+"-"+pad(d.getUTCMonth()+1)+"-"+pad(d.getUTCDate());
+}
+function isoDiff(iso,base){
+  var a=iso.split("-"),b=base.split("-");
+  return Math.round((Date.UTC(+a[0],+a[1]-1,+a[2])-Date.UTC(+b[0],+b[1]-1,+b[2]))/86400000);
+}
+function dateStrISO(iso){
+  var a=iso.split("-");return parseInt(a[2],10)+" "+MONTHS[parseInt(a[1],10)-1];
+}
+function histMap(key){
+  try{return JSON.parse(localStorage.getItem(key)||"{}")||{}}catch(e){return{}}
+}
+function saveHist(key,map){
+  try{
+    var keys=Object.keys(map).sort();
+    while(keys.length>21){delete map[keys.shift()]}
+    localStorage.setItem(key,JSON.stringify(map));
+  }catch(e){}
+}
+function modelDailyVal(src,varName,idx,fn){
+  var vals=MODELS.map(function(m){
+    var arr=src&&src.daily?src.daily[varName+"_"+m]:null;
+    return arr?arr[idx]:null;
+  });
+  return fn(vals);
+}
+function nightMinMap(){
+  var map=histMap("wpw_night_mins"),src,d,iso,v;
+  var sources=[PAST_DAILY,DATA];
+  for(var si=0;si<sources.length;si++){
+    src=sources[si];
+    if(!src||!src.daily||!src.daily.time)continue;
+    for(d=0;d<src.daily.time.length;d++){
+      v=modelDailyVal(src,"temperature_2m_min",d,med);
+      if(v!=null)map[isoShift(src.daily.time[d],-1)]=v;
+    }
+  }
+  saveHist("wpw_night_mins",map);
+  return map;
+}
+function rainDayMap(){
+  var map=histMap("wpw_rain_days"),src,d,v;
+  var sources=[PAST_DAILY,DATA];
+  for(var si=0;si<sources.length;si++){
+    src=sources[si];
+    if(!src||!src.daily||!src.daily.time)continue;
+    for(d=0;d<src.daily.time.length;d++){
+      v=modelDailyVal(src,"precipitation_probability_max",d,function(vals){
+        var f=vals.filter(function(x){return x!=null});
+        return f.length?Math.max.apply(null,f):null;
+      });
+      if(v!=null)map[src.daily.time[d]]=v;
+    }
+  }
+  saveHist("wpw_rain_days",map);
+  return map;
+}
+function datedEntries(map){
+  var today=DATA.daily.time[0];
+  return Object.keys(map).sort().map(function(iso){
+    return{iso:iso,idx:isoDiff(iso,today),v:map[iso]};
+  });
+}
+function loadPastDaily(){
+  if(pastLoaded)return;pastLoaded=true;
+  fetch(API_PAST).then(function(r){return r.json()}).then(function(d){
+    if(d.error||!d.daily)return;
+    PAST_DAILY=d;
+    try{localStorage.setItem("wpw_past_daily",JSON.stringify(d))}catch(e){}
+    if(DATA)render();
+  }).catch(function(){});
+}
 function coldWavePost(){
   /* Permanent format (user 26 Dec 15:41): place+wave+entry+till,
-     coldest night, every night minimum, end line. Nothing else. */
-  /* Night minimum: the daily minimum of day d+1 falls in the early
-     morning after the night starting on day d, so the night of
-     26 Dec takes 27 Dec's daily minimum. Using day d's own minimum
-     labelled tonight with this morning's temperature (caught
-     26 Dec evening: post said tonight 8, tonight was ~5). */
-  var mins=[],d,t;
-  for(d=0;d<10;d++)mins.push(med(mvals("daily","temperature_2m_min",Math.min(d+1,9))));
-  var lowDay=-1,lowMin=99;
-  for(d=0;d<7;d++){t=mins[d];if(t!=null&&t<lowMin){lowMin=t;lowDay=d}}
-  if(lowDay<0||lowMin>=10)return null;
-  var start=lowDay,end=lowDay;
-  while(start>0&&mins[start-1]!=null&&mins[start-1]<10)start--;
-  while(end<9&&mins[end+1]!=null&&mins[end+1]<10)end++;
-  var waveName=lowMin<=5?"سخت سردي جي لهر":"گهڻي سردي جي لهر";
+     coldest night, every night minimum, end line. Nothing else.
+     Entry date is the wave's first cold night, even if that was
+     before today — then the wave is jari, not entering today. */
+  var entries=datedEntries(nightMinMap());
+  var byIdx={};entries.forEach(function(e){byIdx[e.idx]=e});
+  var lowFuture=null,d,e;
+  for(d=0;d<7;d++){e=byIdx[d];if(e&&(!lowFuture||e.v<lowFuture.v))lowFuture=e}
+  if(!lowFuture||lowFuture.v>=10)return null;
+  var start=lowFuture,end=lowFuture;
+  while(byIdx[start.idx-1]&&byIdx[start.idx-1].v<10)start=byIdx[start.idx-1];
+  while(byIdx[end.idx+1]&&byIdx[end.idx+1].v<10)end=byIdx[end.idx+1];
+  var low=start;
+  for(d=start.idx;d<=end.idx;d++){e=byIdx[d];if(e&&e.v<low.v)low=e}
+  var waveName=low.v<=5?"سخت سردي جي لهر":"گهڻي سردي جي لهر";
   var lines=[];
-  lines.push("<p>واهي پانڌي ۾ "+waveName+" "+nightName(start)+" يعني "+dateStrIdx(start)+" کان داخل ٿيندي جيڪا "+dateStrIdx(end)+" تائين رهندي.</p>");
-  var level=lowMin<=3?"ريڊ الرٽ رهندو":lowMin<=5?"سخت سردي رهندي":"گهڻي سردي رهندي";
-  lines.push("<p>"+nightName(lowDay)+" "+dateStrIdx(lowDay)+" گرمي پد گهٽ ۾ گهٽ "+r0(lowMin)+" ڊگرين تائين ڪري سگهي ٿو ۽ "+level+".</p>");
+  if(start.idx<0){
+    lines.push("<p>واهي پانڌي ۾ "+waveName+" "+dateStrISO(start.iso)+" کان جاري آهي جيڪا "+dateStrISO(end.iso)+" تائين رهندي.</p>");
+  }else{
+    lines.push("<p>واهي پانڌي ۾ "+waveName+" "+nightName(start.idx)+" يعني "+dateStrISO(start.iso)+" کان داخل ٿيندي جيڪا "+dateStrISO(end.iso)+" تائين رهندي.</p>");
+  }
+  if(low.idx<0){
+    var levelPast=low.v<=3?"ريڊ الرٽ رهيو":low.v<=5?"سخت سردي رهي":"گهڻي سردي رهي";
+    lines.push("<p>"+dateStrISO(low.iso)+" رات گرمي پد گهٽ ۾ گهٽ "+r0(low.v)+" ڊگرين تائين ڪريو هو ۽ "+levelPast+".</p>");
+  }else{
+    var level=low.v<=3?"ريڊ الرٽ رهندو":low.v<=5?"سخت سردي رهندي":"گهڻي سردي رهندي";
+    lines.push("<p>"+nightName(low.idx)+" "+dateStrISO(low.iso)+" گرمي پد گهٽ ۾ گهٽ "+r0(low.v)+" ڊگرين تائين ڪري سگهي ٿو ۽ "+level+".</p>");
+  }
   var nights=[];
-  for(d=start;d<=end;d++){
-    nights.push(dateStrIdx(d)+(d===start?" رات جو":"")+" گهٽ ۾ گهٽ گرمي پد "+r0(mins[d])+" ڊگري");
+  for(d=start.idx;d<=end.idx;d++){
+    e=byIdx[d];
+    nights.push(dateStrISO(e.iso)+(d===start.idx?" رات جو":"")+" گهٽ ۾ گهٽ گرمي پد "+r0(e.v)+" ڊگري");
   }
   var nightsText=nights.length>1?nights.slice(0,-1).join("، ")+" ۽ "+nights[nights.length-1]:nights[0];
   lines.push("<p>"+nightsText+" رهندو.</p>");
-  if(end<9&&mins[end+1]!=null){
-    lines.push("<p>سردي جي لهر واهي پانڌي ۾ "+dateStrIdx(end)+" تائين رهندي ۽ "+dateStrIdx(end+1)+" کان سردي جي لهر ۾ گهٽتائي ايندي ۽ گرمي پد "+r0(mins[end+1])+" ڊگرين تائين وڌي ويندو.</p>");
+  var after=byIdx[end.idx+1];
+  if(after){
+    lines.push("<p>سردي جي لهر واهي پانڌي ۾ "+dateStrISO(end.iso)+" تائين رهندي ۽ "+dateStrISO(after.iso)+" کان سردي جي لهر ۾ گهٽتائي ايندي ۽ گرمي پد "+r0(after.v)+" ڊگرين تائين وڌي ويندو.</p>");
   }else{
-    lines.push("<p>سردي جي لهر واهي پانڌي ۾ "+dateStrIdx(end)+" تائين رهندي، ان کان پوءِ جو حال اڃا صاف ناهي.</p>");
+    lines.push("<p>سردي جي لهر واهي پانڌي ۾ "+dateStrISO(end.iso)+" تائين رهندي، ان کان پوءِ جو حال اڃا صاف ناهي.</p>");
   }
-  return{html:lines.join(""),headline:"سردي جي لهر: "+nightNameD(lowDay)+" "+r0(lowMin)+" ڊگري.",start:start,end:end,lowDay:lowDay,lowMin:lowMin};
+  var tonight=byIdx[0]||lowFuture;
+  return{html:lines.join(""),headline:"سردي جي لهر: "+nightName(tonight.idx)+"، "+dateStrISO(tonight.iso)+" "+r0(tonight.v)+" ڊگري.",start:start.idx,end:end.idx,lowDay:low.idx,lowMin:low.v};
 }
 function rainSystemPost(a){
-  var H=DATA.hourly,D=DATA.daily,pcts=[],d,p;
-  for(d=0;d<10;d++){
-    p=Math.max.apply(null,mvals("daily","precipitation_probability_max",d).filter(function(x){return x!=null}).concat([0]));
-    pcts.push(p);
-  }
-  var peakDay=-1,peak=0;
-  for(d=0;d<10;d++){if(pcts[d]>peak){peak=pcts[d];peakDay=d}}
-  if(peakDay<0||peak<10)return null;
-  var start=peakDay,end=peakDay;
-  while(start>0&&pcts[start-1]>=10)start--;
-  while(end<9&&pcts[end+1]>=10)end++;
-  var idx=Math.min(a.hi+peakDay*24+12,H.time.length-1);
+  var H=DATA.hourly;
+  var entries=datedEntries(rainDayMap());
+  var byIdx={};entries.forEach(function(e){byIdx[e.idx]=e});
+  var peakEntry=null,d,e;
+  for(d=0;d<10;d++){e=byIdx[d];if(e&&(!peakEntry||e.v>peakEntry.v))peakEntry=e}
+  if(!peakEntry||peakEntry.v<10)return null;
+  var peak=peakEntry.v,peakDay=peakEntry.idx;
+  var start=peakEntry,end=peakEntry;
+  while(byIdx[start.idx-1]&&byIdx[start.idx-1].v>=10)start=byIdx[start.idx-1];
+  while(byIdx[end.idx+1]&&byIdx[end.idx+1].v>=10)end=byIdx[end.idx+1];
+  var idx=Math.min(a.hi+Math.max(peakDay,0)*24+12,H.time.length-1);
   var rh700=mavg("hourly","relative_humidity_700hPa",idx);
   var rh850=mavg("hourly","relative_humidity_850hPa",idx);
   var wet=(rh700!=null&&rh700>=55)||(rh850!=null&&rh850>=60);
   var month=new Date().getMonth()+1;
   var sysName=(month>=6&&month<=9)?"مون سون سسٽم":"اولهه وارو سسٽم";
   var lines=[];
-  lines.push("<p>واهي پانڌي ۾ "+sysName+" "+dayLabel(start)+" يعني "+dateStrIdx(start)+" کان داخل ٿيندو جيڪو "+dateStrIdx(end)+" تائين رهندو.</p>");
+  if(start.idx<0){
+    lines.push("<p>واهي پانڌي ۾ "+sysName+" "+dateStrISO(start.iso)+" کان جاري آهي جيڪو "+dateStrISO(end.iso)+" تائين رهندو.</p>");
+  }else{
+    lines.push("<p>واهي پانڌي ۾ "+sysName+" "+dayLabel(start.idx)+" يعني "+dateStrISO(start.iso)+" کان داخل ٿيندو جيڪو "+dateStrISO(end.iso)+" تائين رهندو.</p>");
+  }
   if(wet){
-    lines.push("<p>مينهن جو سڀ کان وڌيڪ امڪان "+dayLabelD(peakDay)+" تي آهي، "+r0(peak)+" سيڪڙو ۽ گوڙ وڄ به ممڪن آهي.</p>");
+    lines.push("<p>مينهن جو سڀ کان وڌيڪ امڪان "+dayLabel(peakDay)+"، "+dateStrISO(peakEntry.iso)+" تي آهي، "+r0(peak)+" سيڪڙو ۽ گوڙ وڄ به ممڪن آهي.</p>");
   }else{
     lines.push("<p>ڪڪر ۽ هوا ايندي، پر هوا سڪي آهي، تنهن ڪري مينهن جي اميد گهٽ آهي ۽ سسٽم سڪو گذرندو.</p>");
   }
-  if(end<9){
-    lines.push("<p>سسٽم واهي پانڌي ۾ "+dateStrIdx(end)+" تائين رهندو ۽ "+dateStrIdx(end+1)+" کان سسٽم ۾ گهٽتائي ايندي ۽ موسم صاف ٿي ويندو.</p>");
+  var after=byIdx[end.idx+1];
+  if(after){
+    lines.push("<p>سسٽم واهي پانڌي ۾ "+dateStrISO(end.iso)+" تائين رهندو ۽ "+dateStrISO(after.iso)+" کان سسٽم ۾ گهٽتائي ايندي ۽ موسم صاف ٿي ويندو.</p>");
   }else{
-    lines.push("<p>سسٽم واهي پانڌي ۾ "+dateStrIdx(end)+" تائين رهندو، ان کان پوءِ جو حال اڃا صاف ناهي.</p>");
+    lines.push("<p>سسٽم واهي پانڌي ۾ "+dateStrISO(end.iso)+" تائين رهندو، ان کان پوءِ جو حال اڃا صاف ناهي.</p>");
   }
-  return{html:lines.join(""),headline:sysName+" "+dayLabelD(start)+" کان ايندو.",start:start,end:end,peak:peak,wet:wet};
+  return{html:lines.join(""),headline:sysName+(start.idx<0?" "+dateStrISO(start.iso)+" کان جاري آهي.":" "+dayLabel(start.idx)+"، "+dateStrISO(start.iso)+" کان ايندو."),start:start.idx,end:end.idx,peak:peak,wet:wet};
 }
 function systemAnalysis(a){
   var cold=coldWavePost();
@@ -689,10 +791,15 @@ function render(){
     if(cold){
       $("alertPost").innerHTML=cold.html;
     }else{
-      var whichDay=(a.tminTom!=null&&(a.tminToday==null||a.tminTom<a.tminToday))?1:0;
-      var whichNight=nightNameD(whichDay);
-       $("alertPost").innerHTML="<p>واهي پانڌي ۾ سخت سردي جي لهر "+nightName(whichDay)+" يعني "+dateStrIdx(whichDay)+" کان داخل ٿيندي.</p>"
-        +"<p>"+nightName(whichDay)+" "+dateStrIdx(whichDay)+" گرمي پد گهٽ ۾ گهٽ "+r0(worstMin)+" ڊگرين تائين ڪري سگهي ٿو ۽ "+(cl.level==="red"?"ريڊ الرٽ رهندو":"سخت سردي رهندي")+".</p>";
+      /* tminToday fell this morning = last night. If that is the
+         severe one, the wave is already jari, not entering today. */
+      if(a.tminToday!=null&&a.tminToday<=worstMin){
+        $("alertPost").innerHTML="<p>واهي پانڌي ۾ سخت سردي جي لهر جاري آهي.</p>"
+         +"<p>گذريل رات "+dateStrISO(isoShift(DATA.daily.time[0],-1))+" گرمي پد گهٽ ۾ گهٽ "+r0(a.tminToday)+" ڊگرين تائين ڪريو هو ۽ "+(cl.level==="red"?"ريڊ الرٽ رهيو":"سخت سردي رهي")+".</p>";
+      }else{
+        $("alertPost").innerHTML="<p>واهي پانڌي ۾ سخت سردي جي لهر اڄ رات يعني "+dateStrIdx(0)+" کان داخل ٿيندي.</p>"
+         +"<p>اڄ رات "+dateStrIdx(0)+" گرمي پد گهٽ ۾ گهٽ "+r0(worstMin)+" ڊگرين تائين ڪري سگهي ٿو ۽ "+(cl.level==="red"?"ريڊ الرٽ رهندو":"سخت سردي رهندي")+".</p>";
+      }
     }
   }
   else banner.style.display="none";
@@ -784,6 +891,7 @@ function loadData(manual){
     try{localStorage.setItem("wpw_cache",JSON.stringify({t:Date.now(),d:d}))}catch(e){}
     $("status").textContent="";
     render();
+    loadPastDaily();
   }).catch(function(e){
     try{
       var c=JSON.parse(localStorage.getItem("wpw_cache")||"null");
