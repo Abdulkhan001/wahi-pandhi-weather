@@ -200,10 +200,13 @@ body{margin:0;font-family:"SindhiFont","Noto Naskh Arabic",serif;background:#0b4
 
 <script>
 var LAT=26.6642, LON=67.3672;
-var MODELS=["ecmwf_ifs025","gfs_seamless","icon_seamless"];
+/* 7 models (29 Dec accuracy fix): median of 7 is harder for one
+   warm model to pull than median of 3. UKMO/ARPEGE run shorter,
+   med() ignores their nulls beyond their range. */
+var MODELS=["ecmwf_ifs025","icon_seamless","ukmo_seamless","meteofrance_seamless","gem_seamless","jma_seamless","gfs_seamless"];
 var API="https://api.open-meteo.com/v1/forecast?latitude="+LAT+"&longitude="+LON
  +"&current=temperature_2m,apparent_temperature,is_day,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m"
- +"&hourly=temperature_2m,precipitation_probability,weather_code,cloud_cover,visibility,relative_humidity_2m,wind_speed_10m,relative_humidity_700hPa,relative_humidity_850hPa"
+ +"&hourly=temperature_2m,dew_point_2m,precipitation_probability,weather_code,cloud_cover,visibility,relative_humidity_2m,wind_speed_10m,relative_humidity_700hPa,relative_humidity_850hPa"
  +"&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset"
  +"&forecast_days=10&timezone=Asia%2FKarachi&models="+MODELS.join(",");
 var API_PAST="https://api.open-meteo.com/v1/forecast?latitude="+LAT+"&longitude="+LON
@@ -306,11 +309,12 @@ function nightCooling(d){
   if(!D.time[d])return 0;
   var start=H.time.indexOf(D.time[d]+"T00:00");
   if(start<0)return 0;
-  var clouds=[],winds=[],rhs=[];
+  var clouds=[],winds=[],rhs=[],dews=[];
   for(var i=start;i<Math.min(start+8,H.time.length);i++){
     var c=mavg("hourly","cloud_cover",i); if(c!=null)clouds.push(c);
     var w=mavg("hourly","wind_speed_10m",i); if(w!=null)winds.push(w);
     var r=mavg("hourly","relative_humidity_2m",i); if(r!=null)rhs.push(r);
+    var dp=mavg("hourly","dew_point_2m",i); if(dp!=null)dews.push(dp);
   }
   if(!clouds.length)return 0;
   var cloud=avg(clouds), wind=winds.length?avg(winds):99, rh=rhs.length?avg(rhs):99;
@@ -319,7 +323,12 @@ function nightCooling(d){
   else if(cloud<=35&&wind<=13)corr=-2;
   else if(cloud<=50&&wind<=15)corr=-1;
   if(corr<0&&rh<60)corr-=0.5;
-  return Math.max(corr,-3.5);
+  /* Very dry air (dew point below zero) cools further; air near
+     saturation fogs and stops cooling, so ease off then. */
+  var dew=dews.length?avg(dews):null;
+  if(corr<0&&dew!=null&&dew<0)corr-=0.5;
+  if(corr<0&&rh>=85)corr+=1;
+  return Math.max(Math.min(corr,0),-4);
 }
 function dailyMin(d){
   var base=med(mvals("daily","temperature_2m_min",d));
