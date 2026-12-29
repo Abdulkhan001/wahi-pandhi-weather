@@ -294,6 +294,48 @@ function mvals(section,varName,idx){
   return out;
 }
 function mavg(section,varName,idx){return avg(mvals(section,varName,idx))}
+
+/* Local night cooling (user report 29 Dec 2026: app said 9,
+   he measured 5 at about 7am). Wahi Pandhi sits at the Kirthar
+   foothills: on a clear, calm, dry night cold air pools locally
+   and the real minimum falls well below the model grid value.
+   Correction rests on current conditions only (cloud, wind,
+   humidity that night), never on past records. */
+function nightCooling(d){
+  var H=DATA.hourly, D=DATA.daily;
+  if(!D.time[d])return 0;
+  var start=H.time.indexOf(D.time[d]+"T00:00");
+  if(start<0)return 0;
+  var clouds=[],winds=[],rhs=[];
+  for(var i=start;i<Math.min(start+8,H.time.length);i++){
+    var c=mavg("hourly","cloud_cover",i); if(c!=null)clouds.push(c);
+    var w=mavg("hourly","wind_speed_10m",i); if(w!=null)winds.push(w);
+    var r=mavg("hourly","relative_humidity_2m",i); if(r!=null)rhs.push(r);
+  }
+  if(!clouds.length)return 0;
+  var cloud=avg(clouds), wind=winds.length?avg(winds):99, rh=rhs.length?avg(rhs):99;
+  var corr=0;
+  if(cloud<=20&&wind<=10)corr=-3;
+  else if(cloud<=35&&wind<=13)corr=-2;
+  else if(cloud<=50&&wind<=15)corr=-1;
+  if(corr<0&&rh<60)corr-=0.5;
+  return Math.max(corr,-3.5);
+}
+function dailyMin(d){
+  var base=med(mvals("daily","temperature_2m_min",d));
+  return base==null?null:base+nightCooling(d);
+}
+function hourlyTemp(i){
+  var t=med(mvals("hourly","temperature_2m",i));
+  if(t==null)return null;
+  var iso=DATA.hourly.time[i], hr=new Date(iso).getHours();
+  var d=DATA.daily.time.indexOf(iso.substring(0,10));
+  if(d<0)return t;
+  if(hr<9)return t+nightCooling(d);
+  if(hr>=19)return t+nightCooling(Math.min(d+1,DATA.daily.time.length-1))*0.5;
+  return t;
+}
+
 function rainChanceAt(idx){var v=mvals("hourly","precipitation_probability",idx).filter(function(x){return x!=null});return v.length?Math.max.apply(null,v):0}
 function condKind(code,cloud,rainP,isDay){
   if(code===45||code===48) return "fog";
@@ -331,9 +373,9 @@ function analyse(){
   var foggy=(code===45||code===48)||(vis!=null&&vis<1000);
   var kind=condKind(code,cloud||0,rainNow,isDay);
   if(foggy)kind="fog";
-  var tminToday=med(mvals("daily","temperature_2m_min",0));
+  var tminToday=dailyMin(0);
   var tmaxToday=med(mvals("daily","temperature_2m_max",0));
-  var tminTom=med(mvals("daily","temperature_2m_min",1));
+  var tminTom=dailyMin(1);
   var tmaxTom=med(mvals("daily","temperature_2m_max",1));
   return{hi:hi,isDay:isDay,cloud:cloud,code:code,rainNow:rainNow,rain12:rain12,rain12Idx:rain12Idx,
     rain24:rain24,rain24Idx:rain24Idx,vis:vis,foggy:foggy,kind:kind,
@@ -405,7 +447,7 @@ function nightMinMap(){
     src=sources[si];
     if(!src||!src.daily||!src.daily.time)continue;
     for(d=0;d<src.daily.time.length;d++){
-      v=modelDailyVal(src,"temperature_2m_min",d,med);
+      v=(src===DATA)?dailyMin(d):modelDailyVal(src,"temperature_2m_min",d,med);
       if(v!=null)map[isoShift(src.daily.time[d],-1)]=v;
     }
   }
@@ -536,7 +578,7 @@ function systemAnalysis(a){
   else if(rain)parts.push(rain.html);
   if(!parts.length){
     var mins=[];
-    for(var d=0;d<10;d++){var t=med(mvals("daily","temperature_2m_min",d));if(t!=null)mins.push(t)}
+    for(var d=0;d<10;d++){var t=dailyMin(d);if(t!=null)mins.push(t)}
     var low=mins.length?Math.min.apply(null,mins):null;
     var html="<p>"+dateStrIdx(0)+" کان "+dateStrIdx(9)+" تائين ڪو سسٽم نٿو اچي.</p><p>موسم سڪو رهندو."+(low!=null?" رات جو گهٽ ۾ گهٽ "+r0(low)+" ڊگري رهندو.":"")+"</p>";
     return{headline:"ڪو سسٽم ناهي. موسم سڪو رهندو.",html:html,sysRain:0,wet:null};
@@ -717,7 +759,7 @@ function h24Post(a,sys){
   p.push("<p>واهي پانڌي ۾ "+dayPart+" موسم "+condWord+" رهندو ۽ هن وقت گرمي پد "+r0(a.cur.temperature_2m)+" ڊگري آهي جڏهن ته محسوس ٿيندڙ گرمي پد "+r0(a.cur.apparent_temperature)+" ڊگري آهي.</p>");
   var minT=null,maxT=null,minIdx=a.hi;
   for(var i=a.hi;i<endIdx;i++){
-    var t=med(mvals("hourly","temperature_2m",i));
+    var t=hourlyTemp(i);
     if(t==null)continue;
     if(minT==null||t<minT){minT=t;minIdx=i}
     if(maxT==null||t>maxT)maxT=t;
@@ -825,7 +867,7 @@ function renderDial(a){
     var idx=a.hi+k*3; if(idx>=H.time.length)break;
     var ang=(k/8)*2*Math.PI-Math.PI/2;
     var x=Math.round(cx+R*Math.cos(ang)), y=Math.round(cy+R*Math.sin(ang));
-    var t=med(mvals("hourly","temperature_2m",idx));
+    var t=hourlyTemp(idx);
     var cloud=mavg("hourly","cloud_cover",idx)||0;
     var code=Math.round(med(mvals("hourly","weather_code",idx))||0);
     var hr=new Date(H.time[idx]).getHours();
@@ -840,7 +882,7 @@ function renderDial(a){
 function renderDays(a){
   var D=DATA.daily, html="";
   for(var d=0;d<10;d++){
-    var tmin=med(mvals("daily","temperature_2m_min",d));
+    var tmin=dailyMin(d);
     var tmax=med(mvals("daily","temperature_2m_max",d));
     var code=Math.round(med(mvals("daily","weather_code",d))||0);
     var p=Math.max.apply(null,mvals("daily","precipitation_probability_max",d).filter(function(x){return x!=null}).concat([0]));
