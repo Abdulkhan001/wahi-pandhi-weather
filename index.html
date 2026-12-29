@@ -213,6 +213,38 @@ var API_PAST="https://api.open-meteo.com/v1/forecast?latitude="+LAT+"&longitude=
  +"&daily=temperature_2m_min,precipitation_probability_max"
  +"&past_days=7&forecast_days=1&timezone=Asia%2FKarachi&models="+MODELS.join(",");
 var DATA=null, curView="main", SAT=null, PAST_DAILY=null, pastLoaded=false;
+var SURROUND=null, surroundLoaded=false;
+/* Surrounding places for analysis (user 29 Dec: model dekh ke
+   apna analysis karo, aaspas ke temperature, past, wind, sab
+   dekh ke batao — average nahi). Johi, Dadu, Sehwan, north,
+   west hills, south. */
+var SURROUND_PLACES=[[26.6931,67.6156],[26.7310,67.7766],[26.4256,67.8619],[26.95,67.37],[26.66,67.05],[26.38,67.37]];
+var API_SURROUND="https://api.open-meteo.com/v1/forecast?latitude="
+ +SURROUND_PLACES.map(function(x){return x[0]}).join(",")
+ +"&longitude="+SURROUND_PLACES.map(function(x){return x[1]}).join(",")
+ +"&daily=temperature_2m_min&forecast_days=10&timezone=Asia%2FKarachi&models="+MODELS.join(",");
+function loadSurround(){
+  if(surroundLoaded)return;surroundLoaded=true;
+  fetch(API_SURROUND).then(function(r){return r.json()}).then(function(d){
+    if(!d||d.error)return;
+    SURROUND=Array.isArray(d)?d:[d];
+    if(DATA)render();
+  }).catch(function(){});
+}
+function surroundMin(d){
+  if(!SURROUND)return null;
+  var placeMeds=[];
+  SURROUND.forEach(function(loc){
+    if(!loc.daily)return;
+    var vals=MODELS.map(function(m){
+      var arr=loc.daily["temperature_2m_min_"+m];
+      return arr?arr[d]:null;
+    });
+    var v=med(vals);
+    if(v!=null)placeMeds.push(v);
+  });
+  return placeMeds.length?med(placeMeds):null;
+}
 try{PAST_DAILY=JSON.parse(localStorage.getItem("wpw_past_daily")||"null")}catch(e){}
 
 function $(id){return document.getElementById(id)}
@@ -311,9 +343,67 @@ function nightCooling(d){
      if he allows, checking against PMD observations. */
   return 0;
 }
+/* Analysis, not average (user 29 Dec 2026). For each night:
+   1. Read every model separately. Drop a model that stands far
+      from the pack (outlier), weight the rest by resolution.
+   2. Compare surrounding places (Johi/Dadu/Sehwan/north/west/
+      south): if the whole area is colder than Wahi's models,
+      Wahi's grid is reading warm, so lean to the area.
+   3. Wind: cold air arriving from a colder north pulls the
+      minimum down; warm air from a warmer south lifts it.
+   4. Cloud: a covered night cannot cool like a clear one, so
+      lean toward the warmer models; a clear calm night leans
+      toward the colder cluster. This is choosing between the
+      models' own numbers, never subtracting invented degrees. */
+var MODEL_WEIGHT={ecmwf_ifs025:1.0,icon_seamless:1.2,ukmo_seamless:1.2,meteofrance_seamless:0.7,gem_seamless:0.9,jma_seamless:0.9,gfs_seamless:0.8};
+function analyseMin(d){
+  var vals=[];
+  MODELS.forEach(function(m){
+    var arr=DATA.daily["temperature_2m_min_"+m];
+    var v=arr?arr[d]:null;
+    if(v!=null)vals.push({m:m,v:v,w:MODEL_WEIGHT[m]||1});
+  });
+  if(!vals.length)return null;
+  var centre=med(vals.map(function(x){return x.v}));
+  var pack=vals.filter(function(x){return Math.abs(x.v-centre)<=4});
+  if(pack.length<3)pack=vals;
+  var sw=0,sv=0;
+  pack.forEach(function(x){sw+=x.w;sv+=x.v*x.w});
+  var est=sv/sw;
+  var sorted=pack.map(function(x){return x.v}).sort(function(a,b){return a-b});
+  var coldCluster=sorted[Math.floor(sorted.length/3)];
+  var warmCluster=sorted[Math.floor(sorted.length*2/3)];
+  /* surroundings */
+  var around=surroundMin(d);
+  if(around!=null)est=est*0.7+around*0.3;
+  /* tonight's wind and cloud, 00-08h of day d */
+  var H=DATA.hourly,start=H.time.indexOf(DATA.daily.time[d]+"T00:00");
+  if(start>=0){
+    var clouds=[],winds=[],dirs=[];
+    for(var i=start;i<Math.min(start+8,H.time.length);i++){
+      var c=mavg("hourly","cloud_cover",i);if(c!=null)clouds.push(c);
+      var w=mavg("hourly","wind_speed_10m",i);if(w!=null)winds.push(w);
+      var dr=mavg("hourly","wind_direction_10m",i);if(dr!=null)dirs.push(dr);
+    }
+    var cloud=clouds.length?avg(clouds):50;
+    var wind=winds.length?avg(winds):10;
+    var dir=0;
+    if(dirs.length){
+      var sx=0,sy=0;
+      dirs.forEach(function(x){var r=x*Math.PI/180;sx+=Math.sin(r);sy+=Math.cos(r)});
+      dir=(Math.atan2(sx,sy)*180/Math.PI+360)%360;
+    }
+    if(cloud>=65)est=est*0.85+warmCluster*0.15;
+    else if(cloud<=25&&wind<=10)est=est*0.85+coldCluster*0.15;
+    var fromNorth=(dir>=315||dir<=45),fromSouth=(dir>=135&&dir<=225);
+    if(fromNorth&&wind>=6)est-=0.5;
+    else if(fromSouth&&wind>=6)est+=0.5;
+  }
+  return est;
+}
 function dailyMin(d){
-  var base=med(mvals("daily","temperature_2m_min",d));
-  return base==null?null:base+nightCooling(d);
+  var est=analyseMin(d);
+  return est;
 }
 function hourlyTemp(i){
   var t=med(mvals("hourly","temperature_2m",i));
@@ -923,7 +1013,7 @@ function loadData(manual){
     try{localStorage.setItem("wpw_cache",JSON.stringify({t:Date.now(),d:d}))}catch(e){}
     $("status").textContent="";
     render();
-    loadPastDaily();
+    loadPastDaily();loadSurround();
   }).catch(function(e){
     try{
       var c=JSON.parse(localStorage.getItem("wpw_cache")||"null");
