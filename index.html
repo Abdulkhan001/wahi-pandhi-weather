@@ -421,7 +421,12 @@ function hourlyTemp(i){
   return t;
 }
 
-function rainChanceAt(idx){var v=mvals("hourly","precipitation_probability",idx).filter(function(x){return x!=null});return v.length?Math.max.apply(null,v):0}
+function rainChanceAt(idx){
+  /* Analysis, not maximum: one model saying 11% while six say
+     0% is not an 11% chance (Sat 2 Jan 2027 case). Median. */
+  var v=mvals("hourly","precipitation_probability",idx).filter(function(x){return x!=null});
+  return v.length?med(v):0;
+}
 function condKind(code,cloud,rainP,isDay){
   if(code===45||code===48) return "fog";
   if(code>=95) return isDay?"storm":"nightstorm";
@@ -970,7 +975,7 @@ function renderDays(a){
     var tmin=dailyMin(d);
     var tmax=med(mvals("daily","temperature_2m_max",d));
     var code=Math.round(med(mvals("daily","weather_code",d))||0);
-    var p=Math.max.apply(null,mvals("daily","precipitation_probability_max",d).filter(function(x){return x!=null}).concat([0]));
+    var p=med(mvals("daily","precipitation_probability_max",d))||0;
     var kind=condKind(code,p>=10?70:20,p,true);
     if(code===45||code===48)kind="fog";
     var label={sun:"سج",partly:"هلڪا ڪڪر",cloud:"ڪڪر",rain:"مينهن",storm:"گوڙ وڄ",fog:"ڌنڌ"}[kind]||COND_TEXT[kind];
